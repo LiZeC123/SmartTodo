@@ -6,11 +6,13 @@ from app.models.base import Base
 from app.runtime import DB_URL
 from app.services.assistant import AssistantManager
 from app.services.checkin_manager import CheckinManager
+from app.services.clock_coordinator import ClockCoordinator
 from app.services.config_manager import ConfigManager
 from app.services.event_log_manager import EventManager
 from app.services.exercise_manager import ExerciseManager
 from app.services.interpreter import OpInterpreter
 from app.services.item_manager import ItemManager
+from app.services.rhythm_manager import RhythmManager
 from app.services.task_manager import TaskManager
 from app.services.tomato_manager import TomatoManager, TomatoRecordManager
 from app.services.weight_manager import WeightManager
@@ -31,12 +33,20 @@ event_manager = EventManager(db)
 item_manager = ItemManager(event_manager)
 op_interpreter = OpInterpreter(item_manager)
 tomato_manager = TomatoManager(item_manager)
+rhythm_manager = RhythmManager(db, event_manager)
+clock_coordinator = ClockCoordinator(tomato_manager, rhythm_manager)
 tomato_record_manager = TomatoRecordManager(tomato_manager)
 checkin_manager = CheckinManager(config_manager, item_manager)
 weight_manager = WeightManager(event_manager)
-exercise_manager = ExerciseManager(event_manager)
+exercise_manager = ExerciseManager(db)
 
-assistant_manager = AssistantManager(config_manager, tomato_record_manager)
+assistant_manager = AssistantManager(
+    config_manager,
+    tomato_record_manager,
+    rhythm_manager=rhythm_manager,
+    exercise_manager=exercise_manager,
+    checkin_manager=checkin_manager,
+)
 
 # 初始化定时任务
 task_manager = TaskManager(db)
@@ -56,13 +66,13 @@ def create_app():
 
     # 导入并注册蓝图
     from app.views.checkin import checkin_bp
-    from app.views.exercise import exercise_bp
     from app.views.file import file_bp
     from app.views.item import item_bp
     from app.views.llm import llm_bp
     from app.views.login import login_bp
     from app.views.meta import meta_bp
     from app.views.note import note_bp
+    from app.views.rhythm import rhythm_bp
     from app.views.tomato import tomato_bp
     from app.views.weight import weight_bp
 
@@ -75,7 +85,7 @@ def create_app():
     app.register_blueprint(weight_bp)
     app.register_blueprint(llm_bp)
     app.register_blueprint(checkin_bp)
-    app.register_blueprint(exercise_bp)
+    app.register_blueprint(rhythm_bp)
 
     # 初始化所有的表
     Base.metadata.create_all(engine)

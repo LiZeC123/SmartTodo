@@ -106,6 +106,8 @@ const COMMANDS = [
 
   { command: '/rumor', description: '注入流言蜚语', needsSpace: false },
   { command: '/topic', description: '要求助手发起一个新的话题', needsSpace: false },
+  { command: '/next', description: '根据今日待办、逾期任务和待打卡事项推荐下一步', needsSpace: false },
+  { command: '/exercise', description: '记录运动（开始/结束/修正）', needsSpace: true },
   { command: '/inject', description: '注入数据 (参数 [数据名称] [prompt])', needsSpace: true },
   { command: '/set_auto_continue', description: '设置自动续写阈值 (参数 [最小字符数])', needsSpace: true },
   { command: '/auto_answer', description: '使用AI生成一个回复', needsSpace: false },

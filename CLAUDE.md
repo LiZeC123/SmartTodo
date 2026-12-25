@@ -56,6 +56,8 @@ docker build . --file docker/Dockerfile --tag ghcr.io/lizec123/smart-todo
 - `CheckinState` — 打卡统计（总次数、连续天数、补卡次数、21 天挑战进度）
 - `Credit`/`CreditLog` — 积分系统
 - `WeightLog` — 体重记录，同时作为打卡数据源
+- `RhythmSession` / `RhythmPhase` — 独立的节律时钟时段与活动/休息阶段，不计入番茄钟
+- `ExerciseRecord` — 助理通过工具维护的结构化运动记录
 
 **`app/services/`** — 业务逻辑，全部在 `__init__.py` 中实例化为单例：
 - `ItemManager` — 待办事项 CRUD、优先级计算、任务状态转换、垃圾回收
@@ -63,6 +65,9 @@ docker build . --file docker/Dockerfile --tag ghcr.io/lizec123/smart-todo
 - `AssistantHistoryManager`（`llm_manager.py`）— History 表的 DB 操作层，管理聊天记录的增删查
 - `AssistantMemoryManager`（`llm_manager.py`）— MemoryDetail 表的 DB 操作层，管理长期记忆的读写和压缩
 - `TomatoManager` / `TomatoRecordManager` — 番茄钟状态和记录
+- `RhythmManager` — 节律时钟的开始、结束、自动阶段推进、最近名称和历史
+- `ExerciseManager` — 运动记录的开始、结束、修正、补录和查询，时长由服务端计算
+- `AssistantTool` — 工具定义与执行，受角色 `enable_tools` 开关控制
 - `CheckinManager` — 每日打卡/连续天数统计，支持可扩展的打卡数据源
 - `ConfigManager` — 读取 `config/default.json`（如有 `config.json` 则优先），提供 LLM 凭证和用户信息
 - `OpInterpreter` — 管理员指令解释器（`func` 前缀的系统命令）
@@ -89,7 +94,7 @@ docker build . --file docker/Dockerfile --tag ghcr.io/lizec123/smart-todo
 
 **Vue 3 + Pinia + Vue Router + TypeScript + Vite。** Vite 开发服务器将 `/api` 和 `/admin` 代理到 `localhost:4231`。
 
-**页面**（`src/view/`）：`Index`、`TodoPage`、`TomatoPage`、`Assistant`、`Checkin`、`SummaryPage`、`LoginPage`，以及 `me/` 下的子页面。
+**页面**（`src/view/`）：`Index`、`TodoPage`、`TomatoPage`、`RhythmClockPage`、`Assistant`、`Checkin`、`SummaryPage`、`LoginPage`，以及 `me/` 下的子页面。
 
 **组件目录**（`src/components/`）：`item/`（待办项组件）、`submit/`、`footer/`、`editor/`（便签富文本）、`timeline/`、`tomato/`、`analysis/`、`eventline/`。
 

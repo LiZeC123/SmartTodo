@@ -2,12 +2,14 @@ import json
 from collections.abc import Iterator
 
 from app.models.assistant import AssistantModeType, AssistantType, History
-from app.models.item import Item, ItemType, TomatoType
 from app.services.assistant import AssistantManager
 from app.services.assistant_tool import AssistantTool
+from app.services.checkin_manager import CheckinManager
 from app.services.config_manager import ConfigManager
 from app.services.event_log_manager import EventManager
+from app.services.exercise_manager import ExerciseManager
 from app.services.item_manager import ItemManager
+from app.services.rhythm_manager import RhythmManager
 from app.services.tomato_manager import TomatoManager, TomatoRecordManager
 from app.tests.services.make_db import make_new_db
 from app.tests.tools.llm_mock import MockLLMProvider
@@ -49,7 +51,16 @@ tomato_manager = TomatoManager(item_manager)
 tomato_record_manager = TomatoRecordManager(tomato_manager)
 config_manager = ConfigManager()
 
-assistant_manager = AssistantManager(config_manager, tomato_record_manager)
+rhythm_manager = RhythmManager(db, event_manager)
+exercise_manager = ExerciseManager(db)
+checkin_manager = CheckinManager(config_manager, item_manager)
+assistant_manager = AssistantManager(
+    config_manager,
+    tomato_record_manager,
+    rhythm_manager=rhythm_manager,
+    exercise_manager=exercise_manager,
+    checkin_manager=checkin_manager,
+)
 assistant_tool = AssistantTool(assistant_manager, owner)
 
 
@@ -269,6 +280,7 @@ def test_tool_collect():
     metadata_list, method_dict = assistant_tool.collect()
     assert metadata_list
     assert method_dict
+    assert "query_todo_system" not in method_dict
 
 
 def test_create_tool():
@@ -278,20 +290,49 @@ def test_create_tool():
     assert "error" in assistant_tool.create_item(args)
 
 
-def test_query_todo_tool():
-    item = Item(name="MockItem01", item_type=ItemType.Single, tomato_type=TomatoType.Today, owner=owner)
-    item_manager.create(item)
+def test_tool_call_without_text_executes(monkeypatch):
+    test_db = make_new_db()
+    test_item_manager = ItemManager(EventManager(test_db))
+    test_tomato_manager = TomatoManager(test_item_manager)
+    event_manager = EventManager(db)
+    test_assistant = AssistantManager(
+        config_manager,
+        TomatoRecordManager(test_tomato_manager),
+        rhythm_manager=RhythmManager(test_db, event_manager),
+        exercise_manager=ExerciseManager(test_db),
+        checkin_manager=CheckinManager(config_manager, test_item_manager),
+    )
+    calls = []
 
-    args = json.dumps({"query_type": "NotAType"})
-    assert "未知的查询类型" in assistant_tool.query_todo_system(args)
+    def fake_tool_stream(_history, _tools, tool_calls_list):
+        calls.append(True)
+        if len(calls) == 1:
+            tool_calls_list.append(
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {
+                        "name": "create_item",
+                        "arguments": json.dumps(
+                            {
+                                "name": "ToolLoopItem",
+                                "deadline": "2026-01-02 15:04:05",
+                                "expected_tomato": 1,
+                                "priority": "p2",
+                            }
+                        ),
+                    },
+                }
+            )
+            return
+        yield "完成"
 
-    args = json.dumps({"query_type": "今日待办"})
-    assert "error" not in assistant_tool.query_todo_system(args)
+    monkeypatch.setattr(test_assistant.llm_manager, "generate_steam_with_tools", fake_tool_stream)
+    test_assistant.history_manager.add_user_prompt("测试无文本工具调用", "", owner)
 
-    args = json.dumps({"query_type": "已逾期任务"})
-    assert "error" not in assistant_tool.query_todo_system(args)
-
-    item_manager.remove(item)
+    assert "".join(test_assistant.generate(owner, enable_tools=True)) == "完成"
+    assert len(calls) == 2
+    assert test_item_manager.get_item_by_name("ToolLoopItem", None, owner)
 
 
 def test_call_command():

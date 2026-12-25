@@ -4,10 +4,11 @@ from collections.abc import Callable, Sequence
 from openai.types.chat import (
     ChatCompletionToolUnionParam,
 )
-from openai.types.chat.chat_completion_function_tool_param import ChatCompletionFunctionToolParam
+from openai.types.chat.chat_completion_function_tool_param import (
+    ChatCompletionFunctionToolParam,
+)
 from openai.types.shared_params.function_definition import FunctionDefinition
 
-from app.models.exception import LLMIllegalStatusException
 from app.models.item import Item
 from app.services.assistant import AssistantManager
 from app.tools.log import logger
@@ -64,23 +65,6 @@ CreatItemTool = ChatCompletionFunctionToolParam(
     ),
 )
 
-SupportQueryTyep = ["今日待办", "已逾期任务"]
-QueryTodoSystemTool = ChatCompletionFunctionToolParam(
-    type="function",
-    function=FunctionDefinition(
-        name="{}",
-        description="查询用户待办事项系统的数据. 指定一个查询的类别, 按照分组的形式返回相关数据的明细.",
-        parameters={
-            "type": "object",
-            "properties": {
-                "query_type": {"type": "string", "description": "要查询的数据的类别", "enum": SupportQueryTyep},
-            },
-            "required": ["query_type"],
-        },
-    ),
-)
-
-
 QueryDiaryMemoryTool = ChatCompletionFunctionToolParam(
     type="function",
     function=FunctionDefinition(
@@ -96,12 +80,151 @@ QueryDiaryMemoryTool = ChatCompletionFunctionToolParam(
     ),
 )
 
+StartExerciseTool = ChatCompletionFunctionToolParam(
+    type="function",
+    function=FunctionDefinition(
+        name="{}",
+        description=(
+            "当用户明确表示现在开始一项运动时, 创建进行中的运动记录. "
+            "只有能从用户话语中确定运动类型时才调用; 不确定时先询问用户."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "activity": {
+                    "type": "string",
+                    "description": "根据用户话语提取的运动类型, 例如跑步、划船机、散步",
+                },
+            },
+            "required": ["activity"],
+        },
+    ),
+)
+
+FinishExerciseTool = ChatCompletionFunctionToolParam(
+    type="function",
+    function=FunctionDefinition(
+        name="{}",
+        description=(
+            "结束当前进行中的运动记录. 不传时间参数时使用服务器当前时间. "
+            "用户提出结束时间或实际时长时, 提取其语义并通过对应参数传给工具; "
+            "不要自行计算最终时长."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "record_id": {
+                    "type": "integer",
+                    "description": "进行中的运动记录 ID; 不确定时可以省略, 由服务端查找当前记录",
+                },
+                "ended_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "用户明确给出的结束时刻, 格式为2006-01-02 15:04:05",
+                },
+                "ended_minutes_ago": {
+                    "type": "integer",
+                    "description": "用户说“N分钟前结束”时传入N, 由服务端换算结束时间",
+                },
+                "duration_minutes": {
+                    "type": "integer",
+                    "description": "用户明确说明实际持续了N分钟时传入N, 由服务端计算结束时间和时长",
+                },
+            },
+        },
+    ),
+)
+
+CorrectExerciseTool = ChatCompletionFunctionToolParam(
+    type="function",
+    function=FunctionDefinition(
+        name="{}",
+        description=(
+            "修正一条已完成的运动记录的 activity、开始时间、结束时间或实际时长. "
+            "用户只修正部分信息时只传对应参数, 最终时长由服务端重新计算."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "record_id": {"type": "integer", "description": "需要修正的运动记录 ID"},
+                "activity": {"type": "string", "description": "修正后的运动类型"},
+                "started_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "修正后的开始时刻, 格式为2006-01-02 15:04:05",
+                },
+                "ended_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "修正后的结束时刻, 格式为2006-01-02 15:04:05",
+                },
+                "duration_minutes": {
+                    "type": "integer",
+                    "description": "用户明确说明实际持续了N分钟时传入N; 与结束时刻不能同时提供",
+                },
+            },
+            "required": ["record_id"],
+        },
+    ),
+)
+
+RecordExerciseTool = ChatCompletionFunctionToolParam(
+    type="function",
+    function=FunctionDefinition(
+        name="{}",
+        description=(
+            "用户忘记开始记录, 但事后明确说明了运动类型和时长或起止时间时, 补录一条已完成的运动记录. "
+            "不能凭空推测未提供的时间信息."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "activity": {"type": "string", "description": "用户描述的运动类型"},
+                "started_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "补录的开始时刻, 格式为2006-01-02 15:04:05",
+                },
+                "ended_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "补录的结束时刻, 格式为2006-01-02 15:04:05",
+                },
+                "duration_minutes": {
+                    "type": "integer",
+                    "description": "用户明确说明运动持续了N分钟时传入N; 开始、结束、时长不要同时全部提供",
+                },
+            },
+            "required": ["activity"],
+        },
+    ),
+)
+
+QueryExerciseTool = ChatCompletionFunctionToolParam(
+    type="function",
+    function=FunctionDefinition(
+        name="{}",
+        description="只读查询当前进行中的运动、最近若干天已完成的运动记录和合计运动时长.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "integer",
+                    "description": "查询最近多少天, 默认7天, 允许范围1到365",
+                    "default": 7,
+                },
+            },
+        },
+    ),
+)
+
 
 class AssistantTool:
     def __init__(self, m: AssistantManager, owner: str) -> None:
         self.assistant_manager = m
         self.history_manager = m.history_manager
         self.item_manager = m.item_manager
+        self.exercise_manager = m.exercise_manager
         self.owner = owner
 
     def collect(self) -> tuple[Sequence[ChatCompletionToolUnionParam], dict[str, Callable[[str], str]]]:
@@ -138,60 +261,6 @@ class AssistantTool:
             return f"error: {e}"
         return "success"
 
-    @with_metadata(QueryTodoSystemTool)
-    def query_todo_system(self, arg_json: str) -> str:
-        args: dict[str, str] = json.loads(arg_json)
-        query_type = args.get("query_type")
-        if query_type not in SupportQueryTyep:
-            return f"未知的查询类型: {query_type}"
-
-        try:
-            if query_type == "今日待办":
-                groups = self.item_manager.get_tomato_item(owner=self.owner)
-                return self.format_group(groups)
-            if query_type == "已逾期任务":
-                groups = self.item_manager.get_deadline_item(self.owner)
-                return self.format_group(groups)
-
-            # 不应该存在这种情况, 如果确实出现了, 那么就先手动抛出异常, 然后在下面被捕获
-            raise LLMIllegalStatusException(f"{query_type} 已经注册但未提供逻辑支持")
-        except Exception as e:
-            logger.exception(e)
-            return f"error: {e}"
-
-    @staticmethod
-    def format_group(groups) -> str:
-        if not groups:
-            return ""
-        lines = []
-        idx = 1
-        for group in groups:
-            parent = group.get("self", {})
-            children = group.get("children", [])
-            group_name = parent.get("name", "全局任务")
-            lines.append(f"【分组: {group_name}】")
-            for d in children:
-                name = d.get("name", "(无名称)")
-                deadline = d.get("deadline", "(无截止时间)")
-                priority = d.get("priority", "(无优先级)")
-                deadline = deadline if deadline else "(无截止时间)"
-                priority = priority if priority else "(无优先级)"
-                lines.append(f"  {idx}. {name}")
-                lines.append(f"     截止时间: {deadline}")
-                lines.append(f"     优先级: {priority}")
-
-                expected_tomato = d.get("expected_tomato")
-                used_tomato = d.get("used_tomato")
-
-                if expected_tomato == used_tomato:
-                    lines.append("     任务状态: 已完成")
-                else:
-                    lines.append(f"     任务状态: 剩余{expected_tomato - used_tomato}个番茄钟")
-
-                idx += 1
-            lines.append("")
-        return "\n".join(lines)
-
     @with_metadata(QueryDiaryMemoryTool)
     def query_diary_memory(self, arg_json: str) -> str:
         args: dict[str, str] = json.loads(arg_json)
@@ -200,3 +269,109 @@ class AssistantTool:
             return "query is empty"
 
         return self.assistant_manager.query_diary_with(query, self.owner)
+
+    @staticmethod
+    def _exercise_success(data: dict) -> str:
+        return json.dumps({"success": True, **data}, ensure_ascii=False)
+
+    @staticmethod
+    def _exercise_failure(message: str) -> str:
+        return json.dumps({"success": False, "message": message}, ensure_ascii=False)
+
+    @with_metadata(StartExerciseTool)
+    def start_exercise(self, arg_json: str) -> str:
+        try:
+            args = json.loads(arg_json)
+            record, message = self.exercise_manager.start_exercise(args.get("activity"), self.owner)
+            if record is None:
+                return self._exercise_failure(message)
+            result = self._exercise_success({"record": self.exercise_manager.to_dict(record)})
+            self.exercise_manager.db.commit()
+            return result
+        except Exception as e:
+            self.exercise_manager.db.rollback()
+            logger.exception(e)
+            return self._exercise_failure(str(e))
+
+    @with_metadata(FinishExerciseTool)
+    def finish_exercise(self, arg_json: str) -> str:
+        try:
+            args = json.loads(arg_json)
+            ended_at = self._parse_optional_datetime(args.get("ended_at"))
+            record, message = self.exercise_manager.finish_exercise(
+                self.owner,
+                args.get("record_id"),
+                ended_at=ended_at,
+                ended_minutes_ago=args.get("ended_minutes_ago"),
+                duration_minutes=args.get("duration_minutes"),
+            )
+            if record is None:
+                return self._exercise_failure(message)
+            result = self._exercise_success({"record": self.exercise_manager.to_dict(record)})
+            self.exercise_manager.db.commit()
+            return result
+        except Exception as e:
+            self.exercise_manager.db.rollback()
+            logger.exception(e)
+            return self._exercise_failure(str(e))
+
+    @with_metadata(CorrectExerciseTool)
+    def correct_exercise(self, arg_json: str) -> str:
+        try:
+            args = json.loads(arg_json)
+            record, message = self.exercise_manager.correct_exercise(
+                self.owner,
+                args.get("record_id"),
+                activity=args.get("activity"),
+                started_at=self._parse_optional_datetime(args.get("started_at")),
+                ended_at=self._parse_optional_datetime(args.get("ended_at")),
+                duration_minutes=args.get("duration_minutes"),
+            )
+            if record is None:
+                return self._exercise_failure(message)
+            result = self._exercise_success({"record": self.exercise_manager.to_dict(record)})
+            self.exercise_manager.db.commit()
+            return result
+        except Exception as e:
+            self.exercise_manager.db.rollback()
+            logger.exception(e)
+            return self._exercise_failure(str(e))
+
+    @with_metadata(RecordExerciseTool)
+    def record_exercise(self, arg_json: str) -> str:
+        try:
+            args = json.loads(arg_json)
+            record, message = self.exercise_manager.record_exercise(
+                self.owner,
+                args.get("activity"),
+                started_at=self._parse_optional_datetime(args.get("started_at")),
+                ended_at=self._parse_optional_datetime(args.get("ended_at")),
+                duration_minutes=args.get("duration_minutes"),
+            )
+            if record is None:
+                return self._exercise_failure(message)
+            result = self._exercise_success({"record": self.exercise_manager.to_dict(record)})
+            self.exercise_manager.db.commit()
+            return result
+        except Exception as e:
+            self.exercise_manager.db.rollback()
+            logger.exception(e)
+            return self._exercise_failure(str(e))
+
+    @with_metadata(QueryExerciseTool)
+    def query_exercise(self, arg_json: str) -> str:
+        try:
+            args = json.loads(arg_json) if arg_json.strip() else {}
+            result, message = self.exercise_manager.query_exercise(self.owner, args.get("days", 7))
+            if result is None:
+                return self._exercise_failure(message)
+            return self._exercise_success({"result": result})
+        except Exception as e:
+            logger.exception(e)
+            return self._exercise_failure(str(e))
+
+    @staticmethod
+    def _parse_optional_datetime(value):
+        if value is None or value == "":
+            return None
+        return get_datetime_from_str(value)

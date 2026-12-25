@@ -96,7 +96,12 @@ const tCfg = [
     name: 'clock',
     desc: '启动番茄钟',
     f: (_: number, id: string) => {
-      axios.post('/tomato/setTask', { id }).then(() => {
+      axios.post<string>('/tomato/setTask', { id }).then((res) => {
+        if (res.data) {
+          alertText.value = res.data
+          window.setTimeout(() => (alertText.value = ''), 4000)
+          return
+        }
         loadTomato()
         // 由于列表可能很长, 因此如果启动番茄钟成功, 则滚动到顶部, 以便于用户感知到当前启动的番茄钟
         window.scrollTo({

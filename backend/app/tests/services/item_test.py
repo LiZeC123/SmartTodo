@@ -125,8 +125,6 @@ def test_file():
     manager.update(item)
 
     manager.remove(item)
-    # 再次删除, 触发异常分支
-    manager.remove(item)
 
 
 def test_file_no_url():

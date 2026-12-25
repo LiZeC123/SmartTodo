@@ -7,7 +7,7 @@ VENV := $(ROOT)/backend/venv
 PYTHON := $(VENV)/bin/python
 PYTEST_ARGS ?=
 
-.PHONY: help env-check setup setup-backend setup-web dev-backend dev-web test lint type-check build verify clean clean-cache
+.PHONY: help env-check setup setup-backend setup-web dev-backend dev-web test lint type-check-backend type-check build verify clean clean-cache
 
 help:
 	@printf '%s\n' \
@@ -17,9 +17,10 @@ help:
 		'make dev-web        Run the Vite development server' \
 		'make test           Run backend tests with an isolated runtime directory' \
 		'make lint           Run Ruff on the backend application and tests' \
+		'make type-check-backend  Run Pyright on the backend application and tests' \
 		'make type-check     Run the frontend TypeScript checks' \
 		'make build          Build the frontend' \
-		'make verify         Run env-check, test, lint, type-check and build' \
+		'make verify         Run env-check, test, lint, both type checks and build' \
 		'make clean          Remove generated build and coverage files' \
 		'make clean-cache    Remove only the project .cache directory'
 
@@ -66,13 +67,16 @@ test:
 lint:
 	@$(CACHE_ENV) && cd "$(ROOT)/backend" && "$(PYTHON)" -m ruff check app
 
+type-check-backend:
+	@$(CACHE_ENV) && cd "$(ROOT)/backend" && "$(VENV)/bin/pyright" --pythonpath "$(PYTHON)" app
+
 type-check:
 	@$(CACHE_ENV) && cd "$(ROOT)/web" && npm run type-check
 
 build:
 	@$(CACHE_ENV) && cd "$(ROOT)/web" && npm run build
 
-verify: env-check test lint type-check build
+verify: env-check test lint type-check-backend type-check build
 
 clean:
 	rm -rf "$(ROOT)/web/dist" "$(ROOT)/backend/htmlcov" "$(ROOT)/backend/.coverage" "$(ROOT)/backend/.pytest_cache" "$(ROOT)/backend/.ruff_cache"

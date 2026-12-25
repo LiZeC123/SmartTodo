@@ -75,8 +75,7 @@ class AssistantHistoryManager:
         self.db.flush()
 
     def set_auto_continue(self, min_char_num: int, owner: str):
-        if min_char_num < 0:
-            min_char_num = 0
+        min_char_num = max(min_char_num, 0)
 
         status = self.query_or_init_status(owner)
         status.auto_continue = min_char_num
@@ -281,8 +280,7 @@ class AssistantHistoryManager:
         return self.db.scalars(stmt).all()
 
     def select_inject_history(self, role_name: str, limit: int, owner: str) -> Sequence[History]:
-        if limit < 1:
-            limit = 1
+        limit = max(limit, 1)
 
         stmt = (
             sal.select(History)

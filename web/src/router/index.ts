@@ -7,7 +7,7 @@ import WeightRecordPage from '@/view/WeightRecordPage.vue'
 import Checkin from '@/view/CheckinPage.vue'
 import Assistant from '@/view/AssistantPage.vue'
 import Index from '@/view/IndexPage.vue'
-import ExercisePage from '@/view/ExercisePage.vue'
+import RhythmClockPage from '@/view/RhythmClockPage.vue'
 
 const WeightPlanPage = () => import('@/view/WeightPlanPage.vue')
 const TodaySummaryPage = () => import('@/view/TodaySummaryPage.vue')
@@ -29,7 +29,7 @@ const router = createRouter({
     { path: '/summary/longterm', component: LongSummaryPage },
     { path: '/weight/plan', component: WeightPlanPage },
     { path: '/weight/record', component: WeightRecordPage },
-    { path: '/exercise', component: ExercisePage }
+    { path: '/rhythm', component: RhythmClockPage }
   ]
 })
 

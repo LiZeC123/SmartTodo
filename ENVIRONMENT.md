@@ -56,6 +56,7 @@ make dev-backend      # 终端 1：Flask，localhost:4231
 make dev-web          # 终端 2：Vite
 make test             # 后端测试，使用隔离运行时
 make lint
+make type-check-backend
 make type-check
 make build
 make verify           # 依次执行 env-check/test/lint/type-check/build
@@ -97,14 +98,18 @@ Docker 镜像继续使用 `/app/config`、`/app/data` 两个卷，并在镜像�
 
 CI 通过 `make setup-backend` 和 `make test` 运行；隔离机制与本地相同。
 
-## 基础验证记录
+## 验证记录
 
-2026-12-25 的适配只做了最小验证，后续完整功能与界面验收由用户手动完成：
+2026-12-25 的基础适配和后续功能开发通过以下检查：
 
 - `make env-check`：缓存和临时目录均在项目 `.cache/` 下。
 - 隔离运行时冒烟检查：`SMARTTODO_BASE_DIR` 生效，默认配置可按需补齐，非生产
   环境默认关闭付费任务。
-- `make test`：83 项测试通过；测试前后真实 `config/`、`data/` 文件哈希一致。
-- `make lint`、`make type-check`：通过。
+- `make test`：89 项测试通过，无告警；测试前后真实 `config/`、`data/` 文件哈希一致。
+- `make lint`、`make type-check`、`make build`：通过。
+- `make type-check-backend`：Pyright 检查通过，无错误。
+- `ruff check --fix` 未发现需要修复的问题；新增后端文件已用 `ruff format` 格式化。
 
-未执行前端生产构建、真实服务/API 联调、Docker 构建和浏览器界面验收。
+`make build` 仍会报告主 JS chunk 超过 500 kB 的 Vite 提示；这是原有的打包体积提示，
+不是本次改动引入的构建错误。Docker 构建、真实 LLM 调用和浏览器界面验收未执行，
+界面交互仍需人工验收。

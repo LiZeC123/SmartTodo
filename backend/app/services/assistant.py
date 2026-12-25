@@ -22,7 +22,10 @@ from app.models.memory import (
 from app.models.role import RoleConfig
 from app.services.assistant_history import AssistantHistoryManager
 from app.services.assistant_memory import AssistantMemoryManager, MinCompressionSize
+from app.services.checkin_manager import CheckinManager
 from app.services.config_manager import ConfigManager
+from app.services.exercise_manager import ExerciseManager
+from app.services.rhythm_manager import RhythmManager
 from app.services.role_manager import RoleManager
 from app.services.tomato_manager import TomatoRecordManager
 from app.template.prompt import (
@@ -31,6 +34,7 @@ from app.template.prompt import (
     ContinueWritingPrompt,
     InjectRumorPrompt,
     LongTermMemoryPrompt,
+    NextStepPrompt,
     RolePalyingSp,
 )
 from app.tools.llm import LLMClient
@@ -47,7 +51,15 @@ from app.tools.time import (
 
 
 class AssistantManager:
-    def __init__(self, cm: ConfigManager, trm: TomatoRecordManager) -> None:
+    def __init__(
+        self,
+        cm: ConfigManager,
+        trm: TomatoRecordManager,
+        *,
+        rhythm_manager: RhythmManager,
+        exercise_manager: ExerciseManager,
+        checkin_manager: CheckinManager,
+    ) -> None:
         self.role_manager = RoleManager()
 
         self.config_manager = cm
@@ -55,6 +67,9 @@ class AssistantManager:
 
         self.tomato_record_manager = trm
         self.item_manager = trm.item_manager
+        self.rhythm_manager = rhythm_manager
+        self.exercise_manager = exercise_manager
+        self.checkin_manager = checkin_manager
         self.history_manager = AssistantHistoryManager(self.item_manager.db)
         self.memory_manager = AssistantMemoryManager(self.role_manager, self.llm_manager, self.history_manager)
         self.event_manager = self.item_manager.event_manager
@@ -126,7 +141,7 @@ class AssistantManager:
             for token in stream:
                 full_answer.append(token)
                 yield token
-            if not full_answer:
+            if not full_answer and not tool_calls_list:
                 return
 
             content = "".join(full_answer)
@@ -138,7 +153,12 @@ class AssistantManager:
                     name = tc["function"]["name"]
                     if name in tool_map:
                         result = tool_map[name](tc["function"]["arguments"])
-                        self.history_manager.add_tool_call_msg(tc["id"], result, owner=owner)
+                    else:
+                        result = json.dumps(
+                            {"success": False, "message": f"未知工具: {name}"},
+                            ensure_ascii=False,
+                        )
+                    self.history_manager.add_tool_call_msg(tc["id"], result, owner=owner)
                 # 继续循环
             else:
                 # 没有工具调用可以结束循环
@@ -165,6 +185,80 @@ class AssistantManager:
             yield from self.generate(owner, enable_tools=bool(config.enable_tools))
             self.history_manager.merge_assistant_msg(owner)
             length = self.history_manager.query_last_assistant_msg_length(owner)
+
+    def exercise_command(self, text: str, owner: str) -> Iterator[str]:
+        status = self.history_manager.query_or_init_status(owner)
+        config = self.role_manager.get_role(name=status.assistant_name)
+        if not config.enable_tools:
+            yield "当前模型不支持工具调用，无法记录运动。"
+            return
+
+        text = text.strip()
+        if not text:
+            yield "请在 /exercise 后输入运动内容，例如“/exercise 我要去跑步了”。"
+            return
+
+        instruction = (
+            "【运动记录指令】用户通过 /exercise 明确强调了本条消息与运动记录有关。"
+            "请根据对话语义调用运动记录工具：开始运动用 start_exercise，"
+            "结束用 finish_exercise，补录用 record_exercise，修正已完成的记录用 correct_exercise。"
+            "运动类型由你从用户话语中提取；时长、时间计算和最终结果必须以工具返回为准，不得自行计算。"
+            "如果意图或类型不明确，先询问用户。"
+        )
+        inject = f"{self.make_user_inject_content(status, owner)}\n{instruction}"
+        yield from self.chat(text, owner, inject_content=inject)
+
+    def next_command(self, owner: str) -> Iterator[str]:
+        status = self.history_manager.query_or_init_status(owner)
+        parts = []
+        base_context = self.make_user_inject_content(status, owner).strip()
+        if base_context:
+            parts.append(base_context)
+
+        today_text = self._format_group(self.item_manager.get_tomato_item(owner))
+        parts.append("【今日待办】\n" + (today_text or "暂无"))
+
+        overdue_text = self._format_group(self.item_manager.get_deadline_item(owner))
+        if overdue_text:
+            parts.append("【逾期任务】\n" + overdue_text)
+
+        pending = self.checkin_manager.get_pending_checkin_items(owner)
+        pending_text = "\n".join(f"- {name}" for name in pending) or "暂无"
+        parts.append("【待打卡事项】\n" + pending_text)
+        parts.append("【指令】\n" + NextStepPrompt)
+
+        self.history_manager.add_user_prompt("/next", "\n\n".join(parts), owner)
+        yield from self.generate(owner)
+
+    @staticmethod
+    def _format_group(groups) -> str:
+        if not groups:
+            return ""
+        lines = []
+        idx = 1
+        for group in groups:
+            parent = group.get("self", {})
+            children = group.get("children", [])
+            group_name = parent.get("name", "全局任务")
+            lines.append(f"【分组: {group_name}】")
+            for d in children:
+                name = d.get("name", "(无名称)")
+                deadline = d.get("deadline") or "(无截止时间)"
+                priority = d.get("priority") or "(无优先级)"
+                lines.append(f"  {idx}. {name}")
+                lines.append(f"     截止时间: {deadline}")
+                lines.append(f"     优先级: {priority}")
+
+                expected_tomato = d.get("expected_tomato")
+                used_tomato = d.get("used_tomato")
+                if expected_tomato == used_tomato:
+                    lines.append("     任务状态: 已完成")
+                else:
+                    lines.append(f"     任务状态: 剩余{expected_tomato - used_tomato}个番茄钟")
+
+                idx += 1
+            lines.append("")
+        return "\n".join(lines)
 
     def remake(self, owner: str) -> Iterator[str]:
         self.history_manager.remove_last_assistant(owner)
@@ -216,6 +310,9 @@ class AssistantManager:
         start = self.history_manager.get_last_assistant_mode_time(status)
         state = self.tomato_record_manager.get_tomato_state(owner=owner)
         content = f"番茄钟状态: {state}\n"
+        rhythm_state = self.rhythm_manager.get_state_text(owner)
+        if rhythm_state:
+            content += f"节律时钟状态: {rhythm_state}\n"
 
         # 事件信息, 可能没有事件
         # 如果已经跨越了1天时间, 则昨天产生的信息不再继续追加到当前会话中

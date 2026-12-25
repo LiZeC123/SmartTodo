@@ -118,6 +118,9 @@ class CheckinManager:
                 return True
         return False
 
+    def get_pending_checkin_items(self, owner: str) -> list[str]:
+        return sorted(name for name in self._get_checkin_item_names(owner) if not self.today_checked(name, owner))
+
     def select_checkin_state(self, name: str, owner: str) -> CheckinState | None:
         stmt = sal.select(CheckinState).where(CheckinState.item_name == name, CheckinState.owner == owner).limit(1)
         return self.db.scalar(stmt)
