@@ -444,6 +444,19 @@ AI私人助理
 开发指引
 ----------
 
+本地开发已做沙箱适配。目录约定、环境变量、Makefile 入口和验证方式见
+[ENVIRONMENT.md](ENVIRONMENT.md)。最常用的入口是在项目根目录执行：
+
+```bash
+make setup
+make dev-backend   # 终端 1
+make dev-web       # 终端 2
+make test
+```
+
+运行时 `config/` 和 `data/` 位于项目根目录，`backend/` 只放源码、测试和虚拟
+环境。`make test` 使用 `.cache/` 下的隔离目录，不会修改真实数据。
+
 如果对开发本项目感兴趣, 可以阅读本节了解开发细节
 
 ### 开发环境推荐

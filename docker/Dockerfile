@@ -17,6 +17,7 @@ RUN npm run build
 FROM python:3.13-alpine
 
 ENV TZ Asia/Shanghai
+ENV SMARTTODO_BASE_DIR=/app
 
 WORKDIR /app
 
@@ -36,12 +37,13 @@ COPY docker/nginx.conf /etc/nginx/
 
 # 复制项目代码到容器的app目录
 COPY backend .
+# 仅在缺失时由应用复制此公开默认配置，真实配置仍通过 /app/config 卷提供
+COPY config/default.json /app/config/default.json
 
 VOLUME [ "/app/config", "/app/data"]
 
 EXPOSE 80
 
 CMD [ "sh", "-c", "nginx && python3 run.py" ]
-
 
 

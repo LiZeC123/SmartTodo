@@ -1,13 +1,9 @@
 import logging
 from logging import handlers
-from os import mkdir
-from os.path import exists, join
 
-_LOG_BASE = join("data", "log")
-if not exists(_LOG_BASE):
-    mkdir(_LOG_BASE)
+from app.runtime import LOG_DIR
 
-Log_File = join(_LOG_BASE, "log.txt")
+Log_File = str(LOG_DIR / "log.txt")
 
 logger = logging.getLogger("app")
 logger.setLevel(logging.INFO)

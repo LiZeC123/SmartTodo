@@ -1,8 +1,3 @@
-# User Config and Data
-data/*
-config/*
-
-
 # App File
 __pycache__/
 .pytest_cache
@@ -18,6 +13,9 @@ htmlcov/
 
 # venv
 venv
+
+# Tool caches
+.ruff_cache/
 
 # Debug Files
 debug_*.py

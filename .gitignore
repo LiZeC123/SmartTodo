@@ -1,4 +1,13 @@
-# User Config and Data
-data/*
-config/*
-!config/default.json
+# Runtime data and local configuration
+/data/*
+/config/*
+!/config/default.json
+
+# Local environment overrides
+/.env
+/.env.*
+!/.env.example
+
+# Toolchain caches and local virtual environment
+/.cache/
+/backend/venv/

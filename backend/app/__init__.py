@@ -3,6 +3,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import scoped_session, sessionmaker
 
 from app.models.base import Base
+from app.runtime import DB_URL
 from app.services.assistant import AssistantManager
 from app.services.checkin_manager import CheckinManager
 from app.services.config_manager import ConfigManager
@@ -16,7 +17,7 @@ from app.services.weight_manager import WeightManager
 from app.tools.gen import get_or_create_secret_key
 
 # 初始化数据库对象
-engine = create_engine(url="sqlite:///data/data.db", future=True)
+engine = create_engine(url=DB_URL, future=True)
 
 # 定义一个基于线程的Session: https://docs.sqlalchemy.org/en/20/orm/contextual.html
 # scoped_session内部使用线程局部变量对每个线程维护一个独立的Session对象. 通常将scoped_session的返回值视为一个函数, 通过函数调用获得内部维护的属于当前线程的Session对象

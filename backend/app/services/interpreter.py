@@ -2,6 +2,7 @@ import shutil
 
 from app.models.exception import BaseSmartTodoException, IllegalArgumentException
 from app.models.item import Item, ItemType, TomatoType
+from app.runtime import DB_PATH, FILE_DIR
 from app.services.item_manager import ItemManager
 from app.tools.log import logger
 from app.tools.time import now_str_fn
@@ -20,7 +21,7 @@ class OpInterpreter:
 
     def instance_backup(self, parent: int | None, owner: str):
         name = f"SmartTodo_Database({now_str_fn()}).db"
-        shutil.copy("data/data.db", f"data/filebase/{name}")
+        shutil.copy(DB_PATH, FILE_DIR / name)
         item = Item(name=f"{name}", item_type=ItemType.File, owner=owner, parent=parent, url=f"/file/{name}")
         self.item_manager.create(item)
 

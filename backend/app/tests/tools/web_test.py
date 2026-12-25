@@ -22,8 +22,8 @@ def test_parse_encoding():
 def test_parse_title():
     assert parse_title("<title>LiZeC的博客</title>") == "LiZeC的博客"
 
-    with pytest.raises(Exception):
+    with pytest.raises(Exception):  # noqa: B017 - parse_title raises a legacy Exception
         assert parse_title("not a title")
 
-    with pytest.raises(Exception):
+    with pytest.raises(Exception):  # noqa: B017 - parse_title raises a legacy Exception
         assert parse_title("")

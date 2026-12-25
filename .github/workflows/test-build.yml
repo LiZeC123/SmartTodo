@@ -19,14 +19,11 @@ jobs:
       with:
         python-version: '3.13'
 
+    - name: Install backend dependencies
+      run: make setup-backend
+
     - name: Generate coverage report
-      run: |
-        cp -r config backend/config
-        cd backend
-        mkdir data
-        pip install -r requirements.txt
-        pip install pytest pytest-cov   
-        pytest --cov=./ --cov-report=xml  
+      run: make test PYTEST_ARGS="--cov=app --cov-report=xml:coverage.xml"
 
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v4

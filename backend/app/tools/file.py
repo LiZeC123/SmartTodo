@@ -1,10 +1,11 @@
 import os
 from os.path import join
 
+from app.runtime import FILE_DIR
 from app.tools.log import logger
 from app.tools.web import download
 
-FILE_FOLDER = "data/filebase"
+FILE_FOLDER = str(FILE_DIR)
 
 def create_upload_file(f):
     """将上传的文件保存到服务器"""

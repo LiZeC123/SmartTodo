@@ -1,6 +1,3 @@
-import os
+from app.runtime import FILE_DIR
 
-from app.tools.file import FILE_FOLDER
-
-if not os.path.exists(FILE_FOLDER):
-    os.mkdir(FILE_FOLDER)
+FILE_DIR.mkdir(parents=True, exist_ok=True)

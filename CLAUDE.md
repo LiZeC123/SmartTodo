@@ -11,40 +11,27 @@ SmartTodo 是一个带 AI 助手能力的个人待办事项管理器。后端为
 ### 后端 (Python)
 
 ```bash
-cd backend
-
-# 激活虚拟环境（所有 Python 命令前必须执行）
-source venv/bin/activate
-
-# 安装依赖（在 venv 内执行）
-pip install -r requirements.txt
-pip install pytest pytest-cov
-
-# 启动开发服务器（端口 4231）
-PYTHONPATH=. python run.py
-
-# 运行全部测试（带覆盖率）
-PYTHONPATH=. pytest --cov=./ --cov-report=html
+# 在项目根目录执行；Makefile 会加载 scripts/env.sh 并使用 backend/venv
+make setup-backend
+make dev-backend    # 端口 4231
+make test           # 隔离临时运行时，不修改真实 data/ 或 config/
 
 # 运行单个测试文件
-PYTHONPATH=. pytest app/tests/services/item_test.py
+make test PYTEST_ARGS="app/tests/services/item_test.py"
 
-# Lint/格式化 (ruff)
-ruff check .
-ruff format .
+# Lint（ruff）
+make lint
 ```
+
+环境变量、缓存目录和手动启动方式见 [ENVIRONMENT.md](ENVIRONMENT.md)。
 
 ### 前端 (Vue 3)
 
 ```bash
-cd web
-
-npm install
-npm run dev        # Vite 开发服务器，将 /api 代理到 localhost:4231
-npm run type-check # 类型检查
-npm run lint       # Lint
-npm run format     # 格式化
-npm run build      # 生产构建
+make setup-web
+make dev-web        # Vite 开发服务器，将 /api 代理到 localhost:4231
+make type-check
+make build
 ```
 
 ### Docker
@@ -59,7 +46,7 @@ docker build . --file docker/Dockerfile --tag ghcr.io/lizec123/smart-todo
 
 **入口：** `run.py` — 通过 `create_app()` 创建 Flask 应用，运行在 4231 端口。`@app.teardown_appcontext` 在请求结束时提交或回滚 session。
 
-**`app/__init__.py`** 是组合根。初始化数据库引擎（SQLite，文件 `data/data.db`），创建线程局部 `scoped_session`（即 `db`），实例化所有 service 单例，注册 Flask 蓝图，启动 `TaskManager` 定时任务。
+**`app/__init__.py`** 是组合根。初始化数据库引擎（SQLite，文件位于项目根目录的 `data/data.db`），创建线程局部 `scoped_session`（即 `db`），实例化所有 service 单例，注册 Flask 蓝图，启动 `TaskManager` 定时任务。数据库、日志、上传文件和配置的路径统一由 `app/runtime.py` 提供。
 
 **`app/models/`** — SQLAlchemy ORM 模型，全部继承自 `Base`。主要模型：
 - `Item` — 核心待办实体，字段包括类型（single/file/note）、截止日期、优先级、番茄钟状态、可重复性、父任务（便签子任务）
@@ -117,11 +104,12 @@ docker build . --file docker/Dockerfile --tag ghcr.io/lizec123/smart-todo
 - **DB 会话管理：** `db` 是 `scoped_session`。`run.py` 在请求结束时无异常则提交，有异常则回滚。
 - **分层架构：** `AssistantManager` 不直接操作 History/MemoryDetail 的 DB 查询，所有 DB 操作通过 `AssistantHistoryManager` 和 `AssistantMemoryManager` 完成。
 - **定时任务：** `TaskManager` 每日定时执行。非 PROD 环境跳过 LLM 相关定时任务（由 `ENV` 环境变量控制）。
-- **测试数据隔离：** `do_test.sh` 先移走 `data/` 目录再运行测试，确保测试不污染真实数据。测试使用真实的 SQLite 数据库（非 mock）。
+- **测试数据隔离：** `make test` 通过 `SMARTTODO_BASE_DIR` 将测试运行时指向 `.cache/smarttodo-test.*`，并在退出时清理，不移动或修改真实 `config/`、`data/`。测试使用真实的 SQLite 数据库（非 mock）。
 
 ## 配置
 
 - `config/default.json` — 默认配置，包含测试用户（`admin`/`user`，密码均为 `123456`）
 - `config/config.json` — 如存在则覆盖默认配置（用于生产环境）
+- 运行时 `config/`、`data/` 位于项目根目录；`SMARTTODO_BASE_DIR` 可覆盖运行时根目录，`SMARTTODO_CACHE_DIR` 可覆盖缓存根目录
 - LLM 配置位于 `LLM_INFO`，包含 `BASE_URL`、`API_KEY`、`MODEL_NAME`。可选 `LLM_TOOL_INFO` 可指定更便宜的模型处理工具类调用
 - `ENV=PROD` 环境变量启用 LLM 相关定时任务

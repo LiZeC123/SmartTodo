@@ -1,21 +1,19 @@
 import json
 import os
 from collections.abc import Iterable
-from os.path import exists, join
 
+from app.runtime import CONFIG_DIR
 from app.tools.log import logger
 
 
 class ConfigManager:
-    __CONFIG_FOLDER = "config"
-
     def __init__(self):
-        config_file = join(ConfigManager.__CONFIG_FOLDER, "config.json")
-        if not exists(config_file):
-            config_file = join(ConfigManager.__CONFIG_FOLDER, "default.json")
+        config_file = CONFIG_DIR / "config.json"
+        if not config_file.exists():
+            config_file = CONFIG_DIR / "default.json"
             logger.warning("Load Default Config")
 
-        with open(config_file) as f:
+        with config_file.open() as f:
             self.config: dict = json.load(f)
 
     def try_login(self, username: str, password: str) -> bool:

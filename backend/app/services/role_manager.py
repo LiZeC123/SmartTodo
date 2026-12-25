@@ -2,6 +2,7 @@ import csv
 from collections.abc import Iterable
 
 from app.models.role import DefaultRoleConfig, RoleConfig
+from app.runtime import ROLE_CONFIG_PATH
 
 
 class RoleManager:
@@ -34,7 +35,7 @@ class RoleManager:
 
     def __load_file(self) -> Iterable[RoleConfig]:
         configs = []
-        with open("config/role/Assistant.csv") as f:
+        with ROLE_CONFIG_PATH.open() as f:
             reader = csv.DictReader(f)
             for row in reader:
                 # 布尔值转换：假设文件中为 'true'/'false' 或 'True'/'False'
