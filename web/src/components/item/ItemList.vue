@@ -23,13 +23,13 @@ const props = defineProps<{
   data?: Array<Item>
 }>()
 
-const emit = defineEmits<{
+defineEmits<{
   (e: 'done', idx: number, id: string): void
   (e: 'item-click', event: MouseEvent, item: Item): void
   (e: 'header-click'): void
 }>()
 
-let showList = computed(() => {
+const showList = computed(() => {
   return props.data && props.data.length > 0
 })
 

@@ -1,4 +1,4 @@
-FROM node:22.19.0-alpine as build-stage
+FROM node:26.13.1-alpine as build-stage
 LABEL stage=builder
 
 WORKDIR /app
@@ -42,7 +42,6 @@ VOLUME [ "/app/config", "/app/data"]
 EXPOSE 80
 
 CMD [ "sh", "-c", "nginx && python3 run.py" ]
-
 
 
 

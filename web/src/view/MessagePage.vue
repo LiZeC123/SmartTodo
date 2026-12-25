@@ -26,7 +26,7 @@ import MessageBox from '@/components/MessageBox.vue'
 import Footer from '@/components/footer/TodoFooter.vue'
 
 // ========================================================== MessageBox 相关配置 ==========================================================
-let content = ref('')
+const content = ref('')
 
 // 当前激活的 tab
 const currentTab = ref<'log' | 'event'>('log')

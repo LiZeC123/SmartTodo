@@ -4,14 +4,18 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { visualizer } from 'rollup-plugin-visualizer'
 
-// https://vitejs.dev/config/
-export default defineConfig({
+// https://vite.dev/config/
+export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
-    visualizer({
-      open:true, //打包完成自动打开页面
-      filename:'dist/stats.html'
-    })
+    ...(mode === 'analyze'
+      ? [
+          visualizer({
+            open: true,
+            filename: 'dist/stats.html'
+          })
+        ]
+      : [])
   ],
   resolve: {
     alias: {
@@ -22,12 +26,12 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:4231',
-        changeOrigin: true,
+        changeOrigin: true
       },
       '/admin': {
         target: 'http://localhost:4231',
-        changeOrigin: true,
-      },
+        changeOrigin: true
+      }
     }
   }
-})
+}))

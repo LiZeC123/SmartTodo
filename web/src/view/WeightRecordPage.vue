@@ -58,7 +58,7 @@ interface WeightLog {
 const weightHistory: Ref<WeightLog[]>= ref([])
 
 const newWeight = ref('')
-const chart: any = ref(null)
+const chart = ref<HTMLCanvasElement | null>(null)
 let chartInstance: Chart|null = null
 
 // 日期格式化
@@ -94,6 +94,7 @@ const deleteEntry = (id:number) => {
 onMounted( () => {
   axios.post<WeightLog[]>('/me/weight/query', {}).then(res => {
     weightHistory.value = res.data
+    if (!chart.value) return
     chartInstance = new Chart(chart.value, {
       type: 'line',
       data: {

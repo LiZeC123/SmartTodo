@@ -22,7 +22,7 @@ const emit = defineEmits<{
   (e: 'save', content: string): void
 }>()
 
-let contentUpdated = ref(false)
+const contentUpdated = ref(false)
 
 const showSaveState = computed(() => (contentUpdated.value ? '文档已发生更改' : '文档已保存'))
 
@@ -41,7 +41,7 @@ function checkUnsaved(e: BeforeUnloadEvent) {
 }
 
 function save() {
-  let content = document.getElementById('editor')?.innerHTML
+  const content = document.getElementById('editor')?.innerHTML
   if (content === undefined) {
     return
   }

@@ -403,8 +403,8 @@ const streamChat = async (prompt: string) => {
         }
       }
     }
-  } catch (err: any) {
-    if (err.name !== 'AbortError') {
+  } catch (err) {
+    if (err instanceof Error && err.name !== 'AbortError') {
       error.value = '请求失败: ' + err.message
       console.error('Stream error:', err)
     }

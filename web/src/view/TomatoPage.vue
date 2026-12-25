@@ -40,7 +40,7 @@ function reloadList() {
 }
 
 // ========================================================== TomatoClock 相关配置 ==========================================================
-let tomatoItem: Ref<TomatoItem | undefined> = ref()
+const tomatoItem: Ref<TomatoItem | undefined> = ref()
 
 function loadTomato() {
   axios.get<TomatoItem>('/tomato/getTask').then((res) => {
@@ -80,7 +80,7 @@ function tomatoFinished() {
 }
 
 // ========================================================== ItemGroupedList 相关配置 ==========================================================
-let tTask: Ref<GroupedItem[]> = ref([])
+const tTask: Ref<GroupedItem[]> = ref([])
 
 const tCfg = [
   {
@@ -119,8 +119,8 @@ function doneItem(index: number, id: string) {
 }
 
 // ========================================================== TimeLine 相关配置 ==========================================================
-let timeLineItem = ref<TimeLineItem[]>([])
-let countInfo = ref<CountInfo>({ tomatoCounts: 0, totalMinutes: 0 })
+const timeLineItem = ref<TimeLineItem[]>([])
+const countInfo = ref<CountInfo>({ tomatoCounts: 0, totalMinutes: 0 })
 
 function loadTimeLineItems() {
   axios.post<Report>('/summary/getReport').then((res) => {
@@ -130,7 +130,7 @@ function loadTimeLineItems() {
 }
 
 // ========================================================== Footer 相关配置 ==========================================================
-let footerConfig: FooterConfig[] = [
+const footerConfig: FooterConfig[] = [
   { name: '新增记录', needAdmin: false, f: addRecord },
   { name: '总结列表', needAdmin: false, f: () => window.open('/summary') }
 ]
@@ -150,7 +150,7 @@ function addRecord() {
 }
 
 // ========================================================== Alert 相关配置 ==========================================================
-let alertText: Ref<string | undefined> = ref('')
+const alertText: Ref<string | undefined> = ref('')
 </script>
 
 <style scoped>

@@ -31,12 +31,12 @@ const props = defineProps<{
   disable?: boolean
 }>()
 
-const emit = defineEmits<{
+defineEmits<{
   (e: 'done', idx: number, id: string): void
   (e: 'jump-to', name: string, url: string): void
 }>()
 
-let showList = computed(() => {
+const showList = computed(() => {
   return props.data && props.data.length > 0
 })
 
@@ -46,7 +46,7 @@ function sortedData(items: Item[]): Item[] {
 }
 
 
-let showSubTask: Ref<boolean[]> = ref([true, true, true, true, true, true, true, true, true, true, true, true, true, true])
+const showSubTask: Ref<boolean[]> = ref([true, true, true, true, true, true, true, true, true, true, true, true, true, true])
 
 
 </script>

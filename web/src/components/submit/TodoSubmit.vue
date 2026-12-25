@@ -57,7 +57,7 @@ function commitTodo() {
   }
 
 
-  let match = /func (\S+) (.+)/.exec(content)
+  const match = /func (\S+) (.+)/.exec(content)
   if (match !== null) {
     // 执行指令无需选择优先级
     const data: FuncData = { cmd: match[1], data: match[2] }

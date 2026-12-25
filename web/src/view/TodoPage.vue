@@ -72,8 +72,8 @@ function doCommitTodo(type: CreateType, data: FuncData | CreateItem) {
 
 
 // ========================================================== ItemList 相关配置 ==========================================================
-let tTask: Ref<Item[]> = ref([])
-let aTask: Ref<Item[]> = ref([])
+const tTask: Ref<Item[]> = ref([])
+const aTask: Ref<Item[]> = ref([])
 
 const tCfg = [
   {
@@ -172,7 +172,7 @@ function openTomatoPage() {
 
 
 // ========================================================== NoteEditor 相关配置 ==========================================================
-let initContent = ref('')
+const initContent = ref('')
 
 function loadNote() {
   if (parent === undefined) {
@@ -193,7 +193,7 @@ function saveNote(content: string) {
 
 
 // ========================================================== Footer 相关配置 ==========================================================
-let footerConfig: FooterConfig[] = [
+const footerConfig: FooterConfig[] = [
   { name: '总结列表', needAdmin: false, f: () => router.push({ path: '/summary' }) },
   { name: '上传文件', needAdmin: false, f: selectFile },
   { name: '查看日志', needAdmin: true, f: () => router.push({ path: '/log' }) },
@@ -207,7 +207,7 @@ let footerConfig: FooterConfig[] = [
   }
 ]
 
-let isAdmin = ref(false)
+const isAdmin = ref(false)
 
 function loadIsAdmin() {
   axios.get<boolean>('/meta/isAdmin').then((rep) => (isAdmin.value = rep.data))
@@ -234,7 +234,7 @@ function uploadFile(file: File | undefined) {
 
 
 // ========================================================== Alert 相关配置 ==========================================================
-let alertText: Ref<string | undefined> = ref('')
+const alertText: Ref<string | undefined> = ref('')
 
 </script>
 

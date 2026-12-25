@@ -21,7 +21,7 @@ export function fullTimeLine(items: TimeLineItem[]): TimeLineItem[] {
         return items
     }
 
-    let ans: TimeLineItem[] = []
+    const ans: TimeLineItem[] = []
     
     // 判断并插入首节点
     const s0 = items[0]

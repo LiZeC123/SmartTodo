@@ -24,7 +24,7 @@ const emit = defineEmits<{
   (e: 'upload-file', file: File | undefined): void
 }>()
 
-let showConfig = computed(() => {
+const showConfig = computed(() => {
   return props.config.filter((v) => props.isAdmin || !v.needAdmin)
 })
 

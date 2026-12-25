@@ -148,6 +148,7 @@
 import { ref, reactive, onMounted, nextTick } from 'vue'
 import axios from 'axios'
 import { Chart } from 'chart.js/auto'
+import type { ScriptableContext } from 'chart.js'
 
 // ---------- 类型定义 ----------
 interface PlanDetailResponse {
@@ -470,15 +471,15 @@ function renderChart(detail: PlanDetailResponse) {
                     borderColor: '#4a90d9',
                     backgroundColor: 'rgba(74,144,217,0.08)',
                     borderWidth: 2.5,
-                    pointRadius: (ctx: any) => {
+                    pointRadius: (ctx: ScriptableContext<'line'>) => {
                         const idx = ctx.dataIndex
                         if (idx === currentIndex) return 6
                         if (idx > currentIndex) return 0
                         return idx % 7 === 0 || idx === 0 ? 3.5 : 1.5
                     },
-                    pointBackgroundColor: (ctx: any) => (ctx.dataIndex === currentIndex ? '#e74c3c' : '#4a90d9'),
-                    pointBorderColor: (ctx: any) => (ctx.dataIndex === currentIndex ? '#fff' : '#4a90d9'),
-                    pointBorderWidth: (ctx: any) => (ctx.dataIndex === currentIndex ? 3 : 1),
+                    pointBackgroundColor: (ctx: ScriptableContext<'line'>) => (ctx.dataIndex === currentIndex ? '#e74c3c' : '#4a90d9'),
+                    pointBorderColor: (ctx: ScriptableContext<'line'>) => (ctx.dataIndex === currentIndex ? '#fff' : '#4a90d9'),
+                    pointBorderWidth: (ctx: ScriptableContext<'line'>) => (ctx.dataIndex === currentIndex ? 3 : 1),
                     pointHoverRadius: 7,
                     tension: 0.35,
                     fill: true,

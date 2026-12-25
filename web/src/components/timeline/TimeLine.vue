@@ -1,7 +1,7 @@
 <template>
     <h2>任务时间轴</h2>
     <p>已完成 {{ props.count.tomatoCounts }} 个番茄钟, 累计专注 {{ focusHour }} 小时 {{ focusMinute }} 分钟</p>
-    <li v-for="item in fullItems" :class="mapClass(item)" >{{ item.start }} - {{ item.finish }} ({{ elapsedTime(item) }}分钟) {{ item.title }}</li>
+    <li v-for="(item, index) in fullItems" :key="`${index}-${item.start}-${item.finish}`" :class="mapClass(item)" >{{ item.start }} - {{ item.finish }} ({{ elapsedTime(item) }}分钟) {{ item.title }}</li>
 </template>
 
 

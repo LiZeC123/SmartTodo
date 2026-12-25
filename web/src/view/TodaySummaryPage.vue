@@ -25,7 +25,7 @@ onMounted(() => {
 
 
 // ========================================================== ItemList 相关配置 ==========================================================
-let dlTask: Ref<GroupedItem[]> = ref([])
+const dlTask: Ref<GroupedItem[]> = ref([])
 
 function loadDLItem() {
   axios.post<GroupedItem[]>('/item/getDeadlineItem').then((res) => { dlTask.value = res.data })
@@ -36,7 +36,7 @@ function loadDLItem() {
 
 
 // ========================================================== Footer 相关配置 ==========================================================
-let footerConfig: FooterConfig[] = []
+const footerConfig: FooterConfig[] = []
 
 </script>
 

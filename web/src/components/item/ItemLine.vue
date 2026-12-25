@@ -52,9 +52,9 @@ function mapTypeToClass(item: Item): string {
 
     // 如果指定了deadline, 则计算距离deadline的时间并设置不同的颜色
     if (item.deadline) {
-        let delta = new Date(item.deadline).getTime() - new Date().getTime()
+        const delta = new Date(item.deadline).getTime() - new Date().getTime()
         const dayMs = 24 * 60 * 60 * 1000
-        let urgent = Math.ceil(delta / dayMs)
+        const urgent = Math.ceil(delta / dayMs)
 
         if (urgent <= 1) {
             return 'specific-1'
@@ -101,7 +101,7 @@ function copyMarkdown(item: Item) {
     return;
   }
 
-  let text = `[${item.name}](${item.url})`
+  const text = `[${item.name}](${item.url})`
   console.log(["Do Copy", text])
   navigator.clipboard.writeText(text)
 }

@@ -33,8 +33,8 @@ import { ref } from 'vue'
 import axios from 'axios'
 import router  from "@/router/index";
 
-let username = ref("");
-let password = ref("");
+const username = ref("");
+const password = ref("");
 
 
 async function submit() {
