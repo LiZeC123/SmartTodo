@@ -1,15 +1,15 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Login from '@/view/LoginPage.vue'
-import Todo from '@/view/TodoPage.vue'
-import Message from '@/view/MessagePage.vue'
-import TomatoPage from '@/view/TomatoPage.vue'
-import WeightRecordPage from '@/view/WeightRecordPage.vue'
-import Checkin from '@/view/CheckinPage.vue'
-import Assistant from '@/view/AssistantPage.vue'
 import Index from '@/view/IndexPage.vue'
-import RhythmClockPage from '@/view/RhythmClockPage.vue'
-import ExercisePage from '@/view/ExercisePage.vue'
 
+const Login = () => import('@/view/LoginPage.vue')
+const Todo = () => import('@/view/TodoPage.vue')
+const Message = () => import('@/view/MessagePage.vue')
+const TomatoPage = () => import('@/view/TomatoPage.vue')
+const WeightRecordPage = () => import('@/view/WeightRecordPage.vue')
+const Checkin = () => import('@/view/CheckinPage.vue')
+const Assistant = () => import('@/view/AssistantPage.vue')
+const RhythmClockPage = () => import('@/view/RhythmClockPage.vue')
+const ExercisePage = () => import('@/view/ExercisePage.vue')
 const WeightPlanPage = () => import('@/view/WeightPlanPage.vue')
 const TodaySummaryPage = () => import('@/view/TodaySummaryPage.vue')
 const LongSummaryPage = () => import('@/view/LongSummaryPage.vue')
