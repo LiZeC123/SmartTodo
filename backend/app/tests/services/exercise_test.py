@@ -1,5 +1,7 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Any
 
+import pytest
 import sqlalchemy as sal
 
 import app.services.exercise_manager as exercise_module
@@ -11,6 +13,14 @@ from app.tools.time import now
 
 owner = "user"
 START = now().replace(microsecond=0)
+
+
+def _make_manager(monkeypatch) -> tuple[ExerciseManager, dict[str, datetime]]:
+    db = make_new_db()
+    manager = ExerciseManager(db)
+    clock = {"now": START}
+    monkeypatch.setattr(exercise_module, "now", lambda: clock["now"])
+    return manager, clock
 
 
 def test_record_duration_and_no_event_log(monkeypatch):
@@ -131,3 +141,186 @@ def test_start_race_returns_existing_active_message(monkeypatch):
     assert second is None
     assert "已有进行中的运动[力量训练]" in message
     assert db.scalar(sal.select(sal.func.count()).select_from(ExerciseRecord)) == 1
+
+
+@pytest.mark.parametrize("invalid_activity", [None, "", "   ", "跑" * 81])
+def test_start_exercise_rejects_invalid_activity(monkeypatch, invalid_activity: Any):
+    manager, _ = _make_manager(monkeypatch)
+
+    record, message = manager.start_exercise(invalid_activity, owner)
+
+    assert record is None
+    assert message
+    assert manager.get_active(owner) is None
+
+
+def test_finish_accepts_each_supported_time_style(monkeypatch):
+    cases: list[tuple[dict[str, Any], int]] = [
+        ({}, 60),
+        ({"ended_at": START + timedelta(minutes=40)}, 40),
+        ({"ended_minutes_ago": 10}, 50),
+        ({"duration_minutes": 25}, 25),
+    ]
+
+    for finish_kwargs, expected_minutes in cases:
+        manager, clock = _make_manager(monkeypatch)
+        active, _ = manager.start_exercise("跑步", owner)
+        assert active is not None
+        clock["now"] = START + timedelta(minutes=60)
+
+        finished, message = manager.finish_exercise(owner, **finish_kwargs)
+
+        assert message == ""
+        assert finished is not None
+        assert finished.duration_seconds == expected_minutes * 60
+
+
+def test_finish_rejects_conflicting_adjustments_without_closing_the_record(monkeypatch):
+    manager, clock = _make_manager(monkeypatch)
+    active, _ = manager.start_exercise("跑步", owner)
+    assert active is not None
+    clock["now"] = START + timedelta(minutes=60)
+
+    finished, message = manager.finish_exercise(
+        owner,
+        ended_at=START + timedelta(minutes=30),
+        duration_minutes=20,
+    )
+
+    assert finished is None
+    assert message
+    current = manager.get_active(owner)
+    assert current is not None
+    assert current.id == active.id
+
+
+def test_finish_requires_an_active_record(monkeypatch):
+    manager, _ = _make_manager(monkeypatch)
+    assert manager.finish_exercise(owner)[0] is None
+
+    completed, _ = manager.record_exercise(owner, "散步", duration_minutes=20)
+    assert completed is not None
+    assert manager.finish_exercise(owner, record_id=completed.id)[0] is None
+    assert manager.finish_exercise(owner, record_id=999999)[0] is None
+
+
+def test_correct_exercise_changes_activity_and_times(monkeypatch):
+    manager, clock = _make_manager(monkeypatch)
+    clock["now"] = START + timedelta(minutes=60)
+    record, _ = manager.record_exercise(
+        owner,
+        "散步",
+        started_at=START,
+        ended_at=START + timedelta(minutes=30),
+    )
+    assert record is not None
+
+    changed, message = manager.correct_exercise(owner, record.id, activity="慢跑")
+    assert message == ""
+    assert changed is not None
+    assert changed.activity == "慢跑"
+    assert changed.duration_seconds == 30 * 60
+
+    changed, message = manager.correct_exercise(
+        owner,
+        record.id,
+        ended_at=START + timedelta(minutes=20),
+    )
+    assert message == ""
+    assert changed is not None
+    assert changed.duration_seconds == 20 * 60
+
+    changed, message = manager.correct_exercise(
+        owner,
+        record.id,
+        started_at=START + timedelta(minutes=5),
+    )
+    assert message == ""
+    assert changed is not None
+    assert changed.duration_seconds == 15 * 60
+
+
+def test_correct_exercise_rejects_incomplete_invalid_or_active_changes(monkeypatch):
+    manager, clock = _make_manager(monkeypatch)
+    clock["now"] = START + timedelta(minutes=60)
+    completed, _ = manager.record_exercise(
+        owner,
+        "散步",
+        started_at=START,
+        ended_at=START + timedelta(minutes=30),
+    )
+    assert completed is not None
+
+    assert manager.correct_exercise(owner, completed.id)[0] is None
+    assert manager.correct_exercise(owner, completed.id, activity="   ")[0] is None
+    assert (
+        manager.correct_exercise(
+            owner,
+            completed.id,
+            duration_minutes=10,
+            ended_at=START + timedelta(minutes=20),
+        )[0]
+        is None
+    )
+    assert manager.correct_exercise(owner, 999999, activity="慢跑")[0] is None
+    assert manager.correct_exercise(owner, completed.id, ended_at=START)[0] is None
+
+    active, _ = manager.start_exercise("力量训练", owner)
+    assert active is not None
+    assert manager.correct_exercise(owner, active.id, activity="瑜伽")[0] is None
+    assert manager.get_active(owner) is not None
+
+
+def test_record_exercise_supports_explicit_times_and_durations(monkeypatch):
+    manager, clock = _make_manager(monkeypatch)
+    clock["now"] = START + timedelta(minutes=60)
+    cases: list[tuple[dict[str, Any], int]] = [
+        ({"started_at": START, "ended_at": START + timedelta(minutes=20)}, 20),
+        ({"started_at": START + timedelta(minutes=5), "duration_minutes": 15}, 15),
+        ({"started_at": START + timedelta(minutes=10)}, 50),
+        ({"ended_at": START + timedelta(minutes=45), "duration_minutes": 20}, 20),
+        ({"duration_minutes": 30}, 30),
+    ]
+
+    for record_kwargs, expected_minutes in cases:
+        record, message = manager.record_exercise(owner, "散步", **record_kwargs)
+
+        assert message == ""
+        assert record is not None
+        assert record.duration_seconds == expected_minutes * 60
+
+
+def test_record_exercise_rejects_incomplete_or_invalid_input(monkeypatch):
+    manager, _ = _make_manager(monkeypatch)
+
+    assert manager.record_exercise(owner, "散步")[0] is None
+    assert (
+        manager.record_exercise(
+            owner,
+            "散步",
+            started_at=START,
+            ended_at=START + timedelta(minutes=10),
+            duration_minutes=5,
+        )[0]
+        is None
+    )
+    assert (
+        manager.record_exercise(
+            owner,
+            "散步",
+            started_at=START,
+            ended_at=START + timedelta(minutes=10),
+        )[0]
+        is None
+    )
+    assert manager.get_recent_activities(owner) == []
+
+
+def test_query_exercise_rejects_invalid_windows(monkeypatch):
+    manager, _ = _make_manager(monkeypatch)
+    invalid_days: list[Any] = [0, True, "bad", 1.5, 366]
+
+    for days in invalid_days:
+        result, message = manager.query_exercise(owner, days)
+        assert result is None
+        assert message
