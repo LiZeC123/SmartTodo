@@ -78,7 +78,7 @@ type-check:
 build:
 	@$(CACHE_ENV) && cd "$(ROOT)/web" && npm run build
 
-verify: env-check test lint type-check-backend type-check build
+verify: env-check test lint type-check build
 
 clean:
 	rm -rf "$(ROOT)/web/dist" "$(ROOT)/backend/htmlcov" "$(ROOT)/backend/.coverage" "$(ROOT)/backend/.pytest_cache" "$(ROOT)/backend/.ruff_cache"

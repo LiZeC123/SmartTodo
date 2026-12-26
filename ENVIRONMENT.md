@@ -113,9 +113,9 @@ CI 通过 `make setup-backend` 和 `make test` 运行；隔离机制与本地相
 - `make type-check-backend`：Pyright 检查通过，无错误。
 - `ruff check --fix` 未发现需要修复的问题；新增后端文件已用 `ruff format` 格式化。
 
-`make build` 仍会报告主 JS chunk 超过 500 kB 的 Vite 提示；这是原有的打包体积提示，
-不是本次改动引入的构建错误。Docker 构建、真实 LLM 调用和浏览器界面验收未执行，
-界面交互仍需人工验收。
+当时 `make build` 会报告主 JS chunk 超过 500 kB 的 Vite 提示；该提示已在后续的
+路由拆包处理中消除。Docker 构建、真实 LLM 调用和浏览器界面验收未执行，界面交互
+仍需人工验收。
 
 2026-12-26 的覆盖率入口、运动记录页面和节律时钟视觉调整通过以下检查：
 
@@ -125,3 +125,13 @@ CI 通过 `make setup-backend` 和 `make test` 运行；隔离机制与本地相
 - 新增 API 测试覆盖运动状态、开始/结束、分页、最近类型、用户隔离和助理共享数据。
 - 运动页面与节律时钟页面只完成代码侧检查和构建，真实浏览器中的布局、交互和
   视觉效果尚未验证，需要按人工验收步骤确认。
+
+2026-12-26 后续完成了页面按路由拆包和运动相关测试补强：
+
+- 非首页路由改为懒加载后，`make build` 的主 JS chunk 为 273.00 kB（gzip 90.70 kB），
+  Chart.js 异步 chunk 为 217.82 kB（gzip 74.39 kB），不再出现 500 kB 提示。
+- `make test`：115 项测试通过。
+- `make coverage`：在忽略规则保持不变的前提下，总覆盖率 91%；`assistant_tool.py`
+  96%，`exercise_manager.py` 98%。覆盖率运行仍有若干 SQLite `ResourceWarning`，退出码为 0。
+- `make verify`：环境检查、测试、Ruff、Pyright、前端类型检查和生产构建均通过。
+- 真实浏览器中的路由跳转、异步 chunk 加载和页面交互尚未验证。

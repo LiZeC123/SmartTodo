@@ -474,8 +474,8 @@ AI私人助理
 
 ```bash
 make setup
-make dev-backend   # 终端 1
-make dev-web       # 终端 2
+make dev           # 终端 1
+make web           # 终端 2
 make test
 make coverage      # 后端测试，并在 backend/htmlcov 生成覆盖率报告
 ```
