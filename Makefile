@@ -7,18 +7,18 @@ VENV := $(ROOT)/backend/venv
 PYTHON := $(VENV)/bin/python
 PYTEST_ARGS ?=
 
-.PHONY: help env-check setup setup-backend setup-web dev-backend dev-web test lint type-check-backend type-check build verify clean clean-cache
+.PHONY: help env-check setup setup-backend setup-web dev web test coverage lint type-check build verify clean clean-cache
 
 help:
 	@printf '%s\n' \
 		'make env-check      Show the project-local cache and runtime variables' \
 		'make setup          Install Python and frontend dependencies' \
-		'make dev-backend    Run the Flask development server on localhost:4231' \
-		'make dev-web        Run the Vite development server' \
+		'make dev            Run the Flask development server on localhost:4231' \
+		'make web            Run the Vite development server' \
 		'make test           Run backend tests with an isolated runtime directory' \
+		'make coverage       Run backend tests and write a coverage report to backend/htmlcov' \
 		'make lint           Run Ruff on the backend application and tests' \
-		'make type-check-backend  Run Pyright on the backend application and tests' \
-		'make type-check     Run the frontend TypeScript checks' \
+		'make type-check  Run Pyright on the backend application and frontend TypeScript checks' \
 		'make build          Build the frontend' \
 		'make verify         Run env-check, test, lint, both type checks and build' \
 		'make clean          Remove generated build and coverage files' \
@@ -51,10 +51,10 @@ setup-web:
 
 setup: setup-backend setup-web
 
-dev-backend:
+dev:
 	@$(CACHE_ENV) && cd "$(ROOT)/backend" && PYTHONPATH=. "$(PYTHON)" run.py
 
-dev-web:
+web:
 	@$(CACHE_ENV) && cd "$(ROOT)/web" && npm run dev
 
 test:
@@ -64,13 +64,15 @@ test:
 		cd "$(ROOT)/backend" && \
 		SMARTTODO_BASE_DIR="$$TEST_BASE" ENV=test PYTHONPATH=. "$(PYTHON)" -m pytest $(PYTEST_ARGS)
 
+coverage:
+	@rm -rf "$(ROOT)/backend/htmlcov"
+	@$(MAKE) --no-print-directory -C "$(ROOT)" test PYTEST_ARGS="--cov=app --cov-report=term-missing --cov-report=html"
+
 lint:
 	@$(CACHE_ENV) && cd "$(ROOT)/backend" && "$(PYTHON)" -m ruff check app
 
-type-check-backend:
-	@$(CACHE_ENV) && cd "$(ROOT)/backend" && "$(VENV)/bin/pyright" --pythonpath "$(PYTHON)" app
-
 type-check:
+	@$(CACHE_ENV) && cd "$(ROOT)/backend" && "$(VENV)/bin/pyright" --pythonpath "$(PYTHON)" app
 	@$(CACHE_ENV) && cd "$(ROOT)/web" && npm run type-check
 
 build:

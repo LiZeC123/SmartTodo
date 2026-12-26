@@ -1,14 +1,12 @@
 [run]
-omit = 
+source = app
+omit =
     # 视图层
-    app/views/* 
-    
-    # 启动函数
-    run.py
-    
-    # 包含外部依赖的组件
-    app\tools\mail.py
-    app\tools\llm.py
+    app/views/*
 
-    # 测试文件
-    debug_*.py
+    # 包含外部依赖的组件
+    app/tools/mail.py
+    app/tools/llm.py
+
+    # 测试文件本身不计入覆盖率
+    app/tests/*
