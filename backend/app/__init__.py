@@ -66,6 +66,7 @@ def create_app():
 
     # 导入并注册蓝图
     from app.views.checkin import checkin_bp
+    from app.views.exercise import exercise_bp
     from app.views.file import file_bp
     from app.views.item import item_bp
     from app.views.llm import llm_bp
@@ -86,6 +87,7 @@ def create_app():
     app.register_blueprint(llm_bp)
     app.register_blueprint(checkin_bp)
     app.register_blueprint(rhythm_bp)
+    app.register_blueprint(exercise_bp)
 
     # 初始化所有的表
     Base.metadata.create_all(engine)

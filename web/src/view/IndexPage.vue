@@ -31,6 +31,7 @@ const head: CardConfig[] = [
   { title: '待办事项', path: '/todo' },
   { title: '番茄时钟', path: '/tomato' },
   { title: '节律时钟', path: '/rhythm' },
+  { title: '运动记录', path: '/exercise' },
   { title: '私人助理', path: '/assistant' },
   { title: '体重记录', path: '/weight/record' },
   { title: '体重计划', path: '/weight/plan' },

@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 
 import sqlalchemy as sal
+from sqlalchemy.exc import IntegrityError
 
 from app.models.exercise import ExerciseRecord, ExerciseStatus
 from app.tools.time import get_str_from_datetime, now, today_begin
@@ -8,6 +9,9 @@ from app.tools.time import get_str_from_datetime, now, today_begin
 MAX_ACTIVITY_LENGTH = 80
 MAX_QUERY_DAYS = 365
 MAX_QUERY_RECORDS = 50
+RECENT_ACTIVITY_LIMIT = 8
+DEFAULT_RECORD_PAGE_SIZE = 20
+MAX_RECORD_PAGE_SIZE = 50
 
 
 class ExerciseManager:
@@ -30,8 +34,15 @@ class ExerciseManager:
             start_time=now(),
             status=ExerciseStatus.Active,
         )
-        self.db.add(record)
-        self.db.flush()
+        try:
+            with self.db.begin_nested():
+                self.db.add(record)
+                self.db.flush()
+        except IntegrityError:
+            active = self.get_active(owner)
+            if active is not None:
+                return None, f"启动失败: 已有进行中的运动[{active.activity}]"
+            return None, "启动失败: 无法保存运动记录，请稍后重试"
         return record, ""
 
     def finish_exercise(
@@ -214,6 +225,70 @@ class ExerciseManager:
             ExerciseRecord.status == ExerciseStatus.Active,
         )
         return self.db.scalar(stmt)
+
+    def get_state(self, owner: str) -> dict:
+        active = self.get_active(owner)
+        active_data: dict | None = None
+        if active is not None:
+            active_data = self.to_dict(active)
+            active_data["elapsedSeconds"] = max(0, int((now() - active.start_time).total_seconds()))
+        return {
+            "active": active_data,
+            "recentActivities": self.get_recent_activities(owner),
+        }
+
+    def get_recent_activities(self, owner: str, limit: int = RECENT_ACTIVITY_LIMIT) -> list[str]:
+        limit = max(1, min(limit, RECENT_ACTIVITY_LIMIT))
+        stmt = (
+            sal.select(ExerciseRecord.activity)
+            .where(ExerciseRecord.owner == owner)
+            .order_by(ExerciseRecord.start_time.desc(), ExerciseRecord.id.desc())
+        )
+        activities = self.db.execute(stmt).scalars().all()
+        return list(dict.fromkeys(activities))[:limit]
+
+    def list_completed_records(
+        self,
+        owner: str,
+        offset: int = 0,
+        limit: int = DEFAULT_RECORD_PAGE_SIZE,
+    ) -> tuple[dict | None, str]:
+        try:
+            offset = self._required_int(offset, "分页偏移量", allow_zero=True)
+            limit = self._required_int(limit, "每页条数")
+        except ValueError as e:
+            return None, str(e)
+        if limit > MAX_RECORD_PAGE_SIZE:
+            return None, f"每页条数不能超过{MAX_RECORD_PAGE_SIZE}"
+
+        conditions = (
+            ExerciseRecord.owner == owner,
+            ExerciseRecord.status == ExerciseStatus.Completed,
+        )
+        total_count = self.db.scalar(sal.select(sal.func.count()).select_from(ExerciseRecord).where(*conditions)) or 0
+        stmt = (
+            sal.select(ExerciseRecord)
+            .where(*conditions)
+            .order_by(ExerciseRecord.start_time.desc(), ExerciseRecord.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        records = self.db.execute(stmt).scalars().all()
+        return {
+            "records": [self.to_dict(record) for record in records],
+            "totalCount": total_count,
+            "offset": offset,
+            "limit": limit,
+        }, ""
+
+    def get_record(self, owner: str, record_id: int) -> ExerciseRecord | None:
+        try:
+            record_id = self._required_int(record_id, "记录ID")
+        except ValueError:
+            return None
+        return self.db.scalar(
+            sal.select(ExerciseRecord).where(ExerciseRecord.id == record_id, ExerciseRecord.owner == owner)
+        )
 
     def _get_record(
         self, owner: str, record_id: int | None, *, active_only: bool = False

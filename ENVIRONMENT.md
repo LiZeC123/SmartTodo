@@ -52,11 +52,11 @@ Docker 镜像为 `/app`）。相对路径按项目根目录解析。跨目录运
 make help
 make env-check
 make setup            # 安装后端与前端依赖
-make dev-backend      # 终端 1：Flask，localhost:4231
-make dev-web          # 终端 2：Vite
+make dev              # 终端 1：Flask，localhost:4231
+make web              # 终端 2：Vite
 make test             # 后端测试，使用隔离运行时
+make coverage         # 后端测试并生成终端摘要与 HTML 覆盖率报告
 make lint
-make type-check-backend
 make type-check
 make build
 make verify           # 依次执行 env-check/test/lint/type-check/build
@@ -78,6 +78,9 @@ make clean-cache      # 只删除 .cache/
 ```bash
 make test PYTEST_ARGS="app/tests/services/item_test.py"
 ```
+
+`make coverage` 复用同样的隔离运行时，并在终端输出未覆盖行，同时把 HTML
+报告写入 `backend/htmlcov/index.html`。报告文件已被忽略，`make clean` 会清理。
 
 ## 沙箱限制
 
@@ -113,3 +116,12 @@ CI 通过 `make setup-backend` 和 `make test` 运行；隔离机制与本地相
 `make build` 仍会报告主 JS chunk 超过 500 kB 的 Vite 提示；这是原有的打包体积提示，
 不是本次改动引入的构建错误。Docker 构建、真实 LLM 调用和浏览器界面验收未执行，
 界面交互仍需人工验收。
+
+2026-12-26 的覆盖率入口、运动记录页面和节律时钟视觉调整通过以下检查：
+
+- `make coverage`：96 项测试通过，总覆盖率 87%，HTML 报告写入
+  `backend/htmlcov/index.html`；本次运行出现 3 条 SQLite `ResourceWarning`，退出码为 0。
+- `make verify`：环境检查、96 项测试、Ruff、Pyright、前端类型检查和生产构建均通过。
+- 新增 API 测试覆盖运动状态、开始/结束、分页、最近类型、用户隔离和助理共享数据。
+- 运动页面与节律时钟页面只完成代码侧检查和构建，真实浏览器中的布局、交互和
+  视觉效果尚未验证，需要按人工验收步骤确认。
