@@ -7,7 +7,7 @@ VENV := $(ROOT)/backend/venv
 PYTHON := $(VENV)/bin/python
 PYTEST_ARGS ?=
 
-.PHONY: help env-check setup setup-backend setup-web dev web test coverage lint type-check build verify clean clean-cache
+.PHONY: help env-check setup setup-backend setup-web dev web test test-web coverage lint type-check build verify clean clean-cache
 
 help:
 	@printf '%s\n' \
@@ -16,6 +16,7 @@ help:
 		'make dev            Run the Flask development server on localhost:4231' \
 		'make web            Run the Vite development server' \
 		'make test           Run backend tests with an isolated runtime directory' \
+		'make test-web       Run browser-independent frontend model tests' \
 		'make coverage       Run backend tests and write a coverage report to backend/htmlcov' \
 		'make lint           Run Ruff on the backend application and tests' \
 		'make type-check  Run Pyright on the backend application and frontend TypeScript checks' \
@@ -64,6 +65,9 @@ test:
 		cd "$(ROOT)/backend" && \
 		SMARTTODO_BASE_DIR="$$TEST_BASE" ENV=test PYTHONPATH=. "$(PYTHON)" -m pytest $(PYTEST_ARGS)
 
+test-web:
+	@$(CACHE_ENV) && cd "$(ROOT)/web" && npm test
+
 coverage:
 	@rm -rf "$(ROOT)/backend/htmlcov"
 	@$(MAKE) --no-print-directory -C "$(ROOT)" test PYTEST_ARGS="--cov=app --cov-report=term-missing --cov-report=html"
@@ -78,7 +82,7 @@ type-check:
 build:
 	@$(CACHE_ENV) && cd "$(ROOT)/web" && npm run build
 
-verify: env-check test lint type-check build
+verify: env-check test test-web lint type-check build
 
 clean:
 	rm -rf "$(ROOT)/web/dist" "$(ROOT)/backend/htmlcov" "$(ROOT)/backend/.coverage" "$(ROOT)/backend/.pytest_cache" "$(ROOT)/backend/.ruff_cache"

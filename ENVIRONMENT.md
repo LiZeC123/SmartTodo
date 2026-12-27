@@ -55,11 +55,12 @@ make setup            # 安装后端与前端依赖
 make dev              # 终端 1：Flask，localhost:4231
 make web              # 终端 2：Vite
 make test             # 后端测试，使用隔离运行时
+make test-web         # 不依赖浏览器的前端模型测试（Vitest）
 make coverage         # 后端测试并生成终端摘要与 HTML 覆盖率报告
 make lint
 make type-check
 make build
-make verify           # 依次执行 env-check/test/lint/type-check/build
+make verify           # 依次执行 env-check/test/test-web/lint/type-check/build
 make clean            # 清理生成物，不删除 config/ 或 data/
 make clean-cache      # 只删除 .cache/
 ```
@@ -81,6 +82,9 @@ make test PYTEST_ARGS="app/tests/services/item_test.py"
 
 `make coverage` 复用同样的隔离运行时，并在终端输出未覆盖行，同时把 HTML
 报告写入 `backend/htmlcov/index.html`。报告文件已被忽略，`make clean` 会清理。
+
+`make test-web` 使用 Vitest 直接运行前端的纯时间规则和任务展示规则测试，不启动
+浏览器。真实浏览器中的布局、多标签页提示音和交互仍由人工验收。
 
 ## 沙箱限制
 
@@ -135,3 +139,21 @@ CI 通过 `make setup-backend` 和 `make test` 运行；隔离机制与本地相
   96%，`exercise_manager.py` 98%。覆盖率运行仍有若干 SQLite `ResourceWarning`，退出码为 0。
 - `make verify`：环境检查、测试、Ruff、Pyright、前端类型检查和生产构建均通过。
 - 真实浏览器中的路由跳转、异步 chunk 加载和页面交互尚未验证。
+
+2026-12-27 的项目级时钟和 Todo／便签重构通过以下检查：
+
+- `make verify`：环境检查、125 项后端测试、14 项前端模型测试、Ruff、Pyright、
+  前端类型检查和前端生产构建均通过。
+- `npm run lint`：前端 ESLint 通过。
+- 使用真实 `data/data.db` 的临时副本执行一次性 SQL 迁移：4 条旧节律运行、
+  6 条节律阶段和 2,219 条旧番茄记录（含 1 条零时长记录）转入唯一的
+  `clock_record` 表，旧表被移除，`PRAGMA integrity_check` 通过；真实数据库
+  未被修改。
+- 新增测试覆盖服务端按计划时间补算、重复读取不重复计数、计划冻结、休息阶段
+  手动结束不重复计数、取消、用户隔离、唯一活动时钟约束和时钟 API。
+- 前端模型测试覆盖截止颜色和括号标记、番茄进度与类型标记、创建输入的日期、
+  周期、番茄数、便签、重复任务、文件链接推断及显式覆盖。
+- 助理补录番茄记录的测试覆盖成功写入历史记录、不创建待办、统计可见以及拒绝
+  空标题、倒置时间、未来结束时间和格式错误参数。
+- 界面布局、多标签页声音、真实浏览器中的点击交互和移动端表现尚未验证，
+  需要按交付说明人工验收。
