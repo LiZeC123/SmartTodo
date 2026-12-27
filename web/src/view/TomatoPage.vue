@@ -27,8 +27,6 @@ const loading = ref(false)
 const pending = ref(false)
 const pageError = ref('')
 const notice = ref('')
-const recordName = ref('')
-const recordStart = ref('')
 
 const tomatoClock = computed(() =>
   runtime.active.value?.kind === 'tomato' ? runtime.active.value : null
@@ -69,24 +67,6 @@ async function refresh(): Promise<void> {
   await Promise.all([loadTasks(), loadReport()])
 }
 
-async function addManualRecord(): Promise<void> {
-  if (!recordName.value.trim() || !recordStart.value) {
-    pageError.value = '请填写记录名称和开始时间。'
-    return
-  }
-  try {
-    await axios.post('/tomato/addRecord', {
-      name: recordName.value.trim(),
-      startTime: recordStart.value
-    })
-    recordName.value = ''
-    notice.value = '补录记录已添加。'
-    await loadReport()
-  } catch {
-    pageError.value = '补录失败，请检查时间后重试。'
-  }
-}
-
 async function handleAction(action: TaskAction, item: TaskItem): Promise<void> {
   if (action === 'start-tomato') {
     const result = await runtime.startTomato(item.id)
@@ -125,8 +105,6 @@ watch(
 
 onMounted(() => {
   document.title = '番茄时钟'
-  const now = new Date()
-  recordStart.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   void refresh()
   window.addEventListener('focus', onFocus)
 })
@@ -201,7 +179,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
           title="今日任务"
           description="最多同时进行一次专注。进行中的任务不能在别处被直接标记完成。"
           :tasks="tasks"
-          :actions="['complete', 'start-tomato', 'return-to-backlog']"
+          :actions="['complete', 'start-tomato']"
           :loading="loading"
           :pending="pending"
           :active-clock-item-id="tomatoClock?.itemId"
@@ -236,20 +214,6 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
           </li>
         </ol>
         <p v-else class="record-empty">今天完成一个番茄后，记录会出现在这里。</p>
-        <details class="record-add">
-          <summary>手动补录一段专注</summary>
-          <form @submit.prevent="addManualRecord">
-            <label>
-              名称
-              <input v-model="recordName" type="text" placeholder="例如：整理资料" />
-            </label>
-            <label>
-              开始时间
-              <input v-model="recordStart" type="time" />
-            </label>
-            <UiButton type="submit" size="small" variant="secondary">添加记录</UiButton>
-          </form>
-        </details>
       </aside>
     </div>
   </div>
@@ -463,41 +427,6 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 .record-empty {
   color: var(--color-text-soft);
   font-size: 12px;
-}
-
-.record-add {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border);
-}
-
-.record-add summary {
-  width: fit-content;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.record-add form {
-  display: grid;
-  margin-top: 10px;
-  gap: 8px;
-}
-
-.record-add label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--color-text-muted);
-  font-size: 11px;
-}
-
-.record-add input {
-  min-height: 34px;
-  padding: 6px 8px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  font-size: 13px;
 }
 
 .record-list strong {

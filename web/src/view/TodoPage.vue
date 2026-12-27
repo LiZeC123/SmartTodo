@@ -134,7 +134,7 @@ watch(
           title="今日任务"
           description="按加入顺序排列，最多投入今天的精力预算。"
           :tasks="collection.todayTask.value"
-          :actions="['complete', 'return-to-backlog', 'start-tomato', 'remove']"
+          :actions="['complete', 'return-to-backlog']"
           :loading="collection.loading.value"
           :pending="collection.saving.value"
           :active-clock-item-id="activeTomato?.itemId"
@@ -150,8 +150,8 @@ watch(
           :tasks="collection.activeTask.value"
           :actions="[
             'complete',
-            'move-to-today',
             'increase-estimate',
+            'move-to-today',
             'remove'
           ]"
           :loading="collection.loading.value"

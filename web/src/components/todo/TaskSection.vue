@@ -92,8 +92,11 @@ defineEmits<{
 }
 
 .task-section__list {
+  display: flex;
+  flex-direction: column;
   margin: 0 -10px;
   padding: 0;
+  gap: 8px;
   list-style: none;
 }
 
@@ -118,6 +121,10 @@ defineEmits<{
 
   .task-section__heading h2 {
     font-size: 16px;
+  }
+
+  .task-section__list {
+    gap: 6px;
   }
 }
 </style>

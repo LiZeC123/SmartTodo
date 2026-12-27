@@ -35,15 +35,6 @@ export function taskKindLabel(item: TaskItem): string {
   return ''
 }
 
-export type TaskRowTone =
-  | 'normal'
-  | 'repeat'
-  | 'urgent-1'
-  | 'urgent-2'
-  | 'urgent-3'
-  | 'urgent-4'
-  | 'done'
-
 export type TaskBadgeTone = 'normal' | 'repeat' | 'danger' | 'warning' | 'attention' | 'info' | 'muted'
 
 export interface TaskBadge {
@@ -53,7 +44,6 @@ export interface TaskBadge {
 }
 
 export interface TaskPresentation {
-  tone: TaskRowTone
   badges: TaskBadge[]
 }
 
@@ -63,31 +53,26 @@ function deadlineTimestamp(item: TaskItem): number | null {
   return Number.isFinite(target) ? target : null
 }
 
-function rowTone(item: TaskItem, now: number): TaskRowTone {
-  if (isTaskDone(item)) return 'done'
-  if (item.repeatable) return 'repeat'
-  const target = deadlineTimestamp(item)
-  if (target === null) return 'normal'
-  const days = Math.ceil((target - now) / DAY_MS)
-  if (days <= 1) return 'urgent-1'
-  if (days <= 2) return 'urgent-2'
-  if (days <= 3) return 'urgent-3'
-  if (days <= 4) return 'urgent-4'
-  return 'normal'
-}
-
 function compactHours(hours: number): string {
   const rounded = Math.max(0, hours)
   return rounded >= 10 ? String(Math.round(rounded)) : rounded.toFixed(1).replace(/\.0$/, '')
 }
 
+function deadlineTone(remainingMs: number): TaskBadgeTone {
+  if (remainingMs < 0) return 'danger'
+  const days = Math.ceil(remainingMs / DAY_MS)
+  if (days <= 1) return 'danger'
+  if (days <= 2) return 'warning'
+  if (days <= 3) return 'attention'
+  if (days <= 4) return 'info'
+  return 'normal'
+}
+
 /**
- * Restores the original "one glance" task language: a semantic colored edge
- * plus the bracketed text markers that explain that color without relying on
- * it.  The exact hues live in the active theme tokens.
+ * Restores the original bracketed task language.  Color is carried only by
+ * the text markers, so the row itself stays visually quiet.
  */
 export function taskPresentation(item: TaskItem, now = Date.now()): TaskPresentation {
-  const tone = rowTone(item, now)
   const badges: TaskBadge[] = []
 
   if (item.expected_tomato > 1) {
@@ -102,17 +87,18 @@ export function taskPresentation(item: TaskItem, now = Date.now()): TaskPresenta
   if (target !== null) {
     const remaining = target - now
     const hours = remaining / 3_600_000
+    const tone = deadlineTone(remaining)
     if (remaining < 0) {
       badges.push({
         key: 'deadline-state',
         text: Math.abs(hours) < 48 ? `已逾期${compactHours(Math.abs(hours))}小时` : '已逾期',
-        tone: 'danger'
+        tone
       })
     } else if (remaining < 48 * 3_600_000) {
       badges.push({
         key: 'deadline-state',
         text: `剩余${compactHours(hours)}小时`,
-        tone: hours <= 24 ? 'warning' : 'attention'
+        tone
       })
     }
 
@@ -121,7 +107,7 @@ export function taskPresentation(item: TaskItem, now = Date.now()): TaskPresenta
       badges.push({
         key: 'deadline-date',
         text: `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
-        tone: 'info'
+        tone
       })
     }
   }
@@ -131,5 +117,5 @@ export function taskPresentation(item: TaskItem, now = Date.now()): TaskPresenta
   const kind = taskKindLabel(item)
   if (kind) badges.push({ key: 'type', text: kind, tone: 'info' })
 
-  return { tone, badges }
+  return { badges }
 }

@@ -21,6 +21,7 @@ const loading = ref(true)
 const saving = ref(false)
 const pageError = ref('')
 const notice = ref('')
+const saveNotice = ref<{ kind: 'success' | 'error'; message: string } | null>(null)
 const composerKey = ref(0)
 const dirty = computed(() => content.value !== savedContent.value)
 const activeTomato = computed(() =>
@@ -28,6 +29,24 @@ const activeTomato = computed(() =>
 )
 
 let autoSaveTimer: number | undefined
+let saveNoticeTimer: number | undefined
+
+function clearSaveNotice(): void {
+  if (saveNoticeTimer !== undefined) window.clearTimeout(saveNoticeTimer)
+  saveNoticeTimer = undefined
+  saveNotice.value = null
+}
+
+function showSaveNotice(kind: 'success' | 'error', message: string): void {
+  clearSaveNotice()
+  saveNotice.value = { kind, message }
+  if (kind === 'success') {
+    saveNoticeTimer = window.setTimeout(() => {
+      saveNotice.value = null
+      saveNoticeTimer = undefined
+    }, 1800)
+  }
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -49,17 +68,22 @@ async function load(): Promise<void> {
   }
 }
 
-async function save(): Promise<boolean> {
-  if (saving.value || !dirty.value) return true
+async function save(manual = false): Promise<boolean> {
+  if (saving.value) return false
+  if (!dirty.value) {
+    if (manual) showSaveNotice('success', '文档已保存')
+    return true
+  }
+  const contentToSave = content.value
   saving.value = true
   try {
-    await noteApi.saveNoteContent(noteId, content.value)
-    savedContent.value = content.value
-    notice.value = '文档已保存。'
+    await noteApi.saveNoteContent(noteId, contentToSave)
+    savedContent.value = contentToSave
     pageError.value = ''
+    if (manual) showSaveNotice('success', '文档已保存')
     return true
   } catch {
-    pageError.value = '保存失败，当前修改仍保留在页面中。'
+    showSaveNotice('error', '保存失败，当前修改仍保留在页面中。')
     return false
   } finally {
     saving.value = false
@@ -94,20 +118,25 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
 
 onBeforeRouteLeave(async () => {
   if (!dirty.value) return true
-  return await save()
+  return await save(false)
 })
+
+function manualSave(): void {
+  void save(true)
+}
 
 onMounted(() => {
   void load()
   window.addEventListener('beforeunload', onBeforeUnload)
   autoSaveTimer = window.setInterval(() => {
-    if (dirty.value) void save()
+    if (dirty.value) void save(false)
   }, 30_000)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onBeforeUnload)
   if (autoSaveTimer !== undefined) window.clearInterval(autoSaveTimer)
+  clearSaveNotice()
 })
 
 watch(
@@ -137,8 +166,6 @@ watch(
 
     <div v-if="loading" class="loading-panel">正在加载便签…</div>
     <template v-else>
-      <NoteEditor v-model="content" :saving="saving" @save="save" />
-
       <section class="subtasks">
         <div class="subtasks__heading">
           <div>
@@ -156,7 +183,7 @@ watch(
           <TaskSection
             title="今日任务"
             :tasks="collection.todayTask.value"
-            :actions="['complete', 'return-to-backlog', 'remove']"
+            :actions="['complete', 'return-to-backlog']"
             :loading="collection.loading.value"
             :pending="collection.saving.value"
             :active-clock-item-id="activeTomato?.itemId"
@@ -167,7 +194,7 @@ watch(
           <TaskSection
             title="活动清单"
             :tasks="collection.activeTask.value"
-            :actions="['complete', 'move-to-today', 'increase-estimate', 'remove']"
+            :actions="['complete', 'increase-estimate', 'move-to-today', 'remove']"
             :loading="collection.loading.value"
             :pending="collection.saving.value"
             :active-clock-item-id="activeTomato?.itemId"
@@ -177,8 +204,33 @@ watch(
           />
         </div>
       </section>
+
+      <div class="editor-wrap">
+        <NoteEditor v-model="content" :saving="saving" @save="manualSave" />
+      </div>
     </template>
   </div>
+
+  <Teleport to="body">
+    <div v-if="saveNotice" class="save-toast-layer">
+      <div
+        class="save-toast"
+        :class="`save-toast--${saveNotice.kind}`"
+        :role="saveNotice.kind === 'error' ? 'alert' : 'status'"
+        :aria-live="saveNotice.kind === 'error' ? 'assertive' : 'polite'"
+      >
+        <span>{{ saveNotice.message }}</span>
+        <button
+          v-if="saveNotice.kind === 'error'"
+          type="button"
+          aria-label="关闭保存提示"
+          @click="clearSaveNotice"
+        >
+          ×
+        </button>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -269,6 +321,10 @@ watch(
 }
 
 .subtasks {
+  margin-top: 0;
+}
+
+.editor-wrap {
   margin-top: 30px;
 }
 
@@ -284,6 +340,50 @@ watch(
   align-items: start;
   margin-top: 14px;
   gap: 16px;
+}
+
+.save-toast-layer {
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  display: grid;
+  padding: 20px;
+  place-items: center;
+  pointer-events: none;
+}
+
+.save-toast {
+  display: flex;
+  align-items: center;
+  max-width: min(360px, 100%);
+  padding: 12px 16px;
+  gap: 12px;
+  color: var(--color-success);
+  border: 1px solid #b8d6c2;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+  font-weight: 650;
+  pointer-events: auto;
+}
+
+.save-toast--error {
+  color: var(--color-danger);
+  border-color: #e4baba;
+}
+
+.save-toast button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: inherit;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
 }
 
 @media (max-width: 820px) {

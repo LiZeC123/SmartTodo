@@ -47,9 +47,9 @@ const visibleActions = computed(() => availableTaskActions(props.actions, props.
 <style scoped>
 .task-actions {
   position: relative;
-  z-index: 2;
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 3px;
@@ -93,13 +93,12 @@ const visibleActions = computed(() => availableTaskActions(props.actions, props.
 
 @media (max-width: 620px) {
   .task-actions {
-    justify-content: flex-start;
-    gap: 2px;
+    gap: 0;
   }
 
   .task-action {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
   }
 }
 </style>

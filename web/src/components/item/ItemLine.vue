@@ -141,7 +141,7 @@ ul {
 }
 
 .done {
-    border-left-color: var(--task-tone-done);
+    color: var(--task-tone-done);
     /*不透明度 0完全透明~1完全不透明*/
     opacity: 0.5;
     /*删除线效果*/
@@ -149,31 +149,31 @@ ul {
 }
 
 .single {
-    border-left-color: var(--task-tone-normal);
+    color: var(--task-tone-normal);
 }
 
 .repeatable {
-    border-left-color: var(--task-tone-repeat);
+    color: var(--task-tone-repeat);
 }
 
 .specific-4 {
-    border-left-color: var(--task-tone-urgent-4);
+    color: var(--task-tone-urgent-4);
 }
 
 .specific-3 {
-    border-left-color: var(--task-tone-urgent-3);
+    color: var(--task-tone-urgent-3);
 }
 
 .specific-2 {
-    border-left-color: var(--task-tone-urgent-2);
+    color: var(--task-tone-urgent-2);
 }
 
 .specific-1 {
-    border-left-color: var(--task-tone-urgent-1);
+    color: var(--task-tone-urgent-1);
 }
 
 .specific {
-    border-left-color: var(--task-tone-urgent-1);
+    color: var(--task-tone-urgent-1);
 }
 
 /*任务单选框*/

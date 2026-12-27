@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import TaskActions from './TaskActions.vue'
 import { isTaskDone, taskPresentation } from '@/features/todo/model'
 import type { TaskAction, TaskItem } from '@/features/todo/types'
@@ -20,6 +20,7 @@ const emit = defineEmits<{
   (e: 'action', action: TaskAction, item: TaskItem): void
 }>()
 
+const router = useRouter()
 const done = computed(() => isTaskDone(props.item))
 const presentation = computed(() => taskPresentation(props.item))
 const showCheckbox = computed(() => props.actions.includes('complete'))
@@ -44,16 +45,23 @@ function complete(event: Event): void {
 function handleAction(action: TaskAction): void {
   emit('action', action, props.item)
 }
+
+function handleRowClick(event: MouseEvent): void {
+  if (!hasTarget.value) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('a, button, input, label')) return
+  if (window.getSelection()?.toString()) return
+
+  if (notePath.value) {
+    void router.push(notePath.value)
+  } else if (externalUrl.value) {
+    window.open(externalUrl.value, '_blank', 'noopener,noreferrer')
+  }
+}
 </script>
 
 <template>
-  <li
-    class="task-row"
-    :class="[
-      `task-tone--${presentation.tone}`,
-      { 'is-done': done, 'has-target': hasTarget }
-    ]"
-  >
+  <li class="task-row" :class="{ 'is-done': done, 'has-target': hasTarget }" @click="handleRowClick">
     <label v-if="showCheckbox" class="task-check">
       <input
         type="checkbox"
@@ -95,42 +103,30 @@ function handleAction(action: TaskAction): void {
       </div>
     </div>
 
-    <TaskActions
-      :actions="actions"
-      :done="done"
-      :pending="pending"
-      @action="handleAction"
-    />
+    <TaskActions :actions="actions" :done="done" :pending="pending" @action="handleAction" />
   </li>
 </template>
 
 <style scoped>
 .task-row {
-  --row-tone: var(--task-tone-normal);
-  --row-soft: var(--task-tone-normal-soft);
-  position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
   min-height: 58px;
-  padding: 11px 8px 11px 11px;
-  gap: 10px;
-  border: 1px solid transparent;
-  border-left: 4px solid var(--row-tone);
+  padding: 10px 8px 10px 11px;
+  gap: 9px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  background: var(--color-surface);
   transition:
     background 140ms ease,
     border-color 140ms ease;
 }
 
-.task-row + .task-row {
-  border-top-color: var(--color-border);
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-}
-
 .task-row:hover {
-  background: var(--row-soft);
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-subtle);
 }
 
 .task-row.has-target {
@@ -145,44 +141,9 @@ function handleAction(action: TaskAction): void {
   text-decoration: line-through;
 }
 
-.task-tone--normal {
-  --row-tone: var(--task-tone-normal);
-  --row-soft: var(--task-tone-normal-soft);
-}
-
-.task-tone--repeat {
-  --row-tone: var(--task-tone-repeat);
-  --row-soft: var(--task-tone-repeat-soft);
-}
-
-.task-tone--urgent-1 {
-  --row-tone: var(--task-tone-urgent-1);
-  --row-soft: var(--task-tone-urgent-1-soft);
-}
-
-.task-tone--urgent-2 {
-  --row-tone: var(--task-tone-urgent-2);
-  --row-soft: var(--task-tone-urgent-2-soft);
-}
-
-.task-tone--urgent-3 {
-  --row-tone: var(--task-tone-urgent-3);
-  --row-soft: var(--task-tone-urgent-3-soft);
-}
-
-.task-tone--urgent-4 {
-  --row-tone: var(--task-tone-urgent-4);
-  --row-soft: var(--task-tone-urgent-4-soft);
-}
-
-.task-tone--done {
-  --row-tone: var(--task-tone-done);
-  --row-soft: var(--task-tone-done-soft);
-}
-
 .task-check {
   position: relative;
-  z-index: 2;
+  flex: 0 0 auto;
   display: grid;
   width: 22px;
   height: 24px;
@@ -213,8 +174,8 @@ function handleAction(action: TaskAction): void {
 }
 
 .task-check input:checked + span {
-  border-color: var(--row-tone);
-  background: var(--row-tone);
+  border-color: var(--color-accent);
+  background: var(--color-accent);
 }
 
 .task-check input:checked + span::after {
@@ -237,6 +198,7 @@ function handleAction(action: TaskAction): void {
 
 .task-main {
   min-width: 0;
+  flex: 1;
 }
 
 .task-title-line {
@@ -255,16 +217,7 @@ function handleAction(action: TaskAction): void {
 }
 
 .task-link {
-  position: relative;
   text-decoration: none;
-}
-
-.task-link::after {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  content: '';
-  border-radius: calc(var(--radius-md) - 2px);
 }
 
 .task-link:hover {
@@ -273,17 +226,8 @@ function handleAction(action: TaskAction): void {
   text-underline-offset: 3px;
 }
 
-.task-link:focus-visible {
-  outline: none;
-}
-
-.task-link:focus-visible::after {
-  outline: 3px solid rgba(40, 107, 101, 0.32);
-  outline-offset: -3px;
-}
-
 .task-tag {
-  color: var(--row-tone);
+  color: var(--task-tone-normal);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -317,19 +261,8 @@ function handleAction(action: TaskAction): void {
 
 @media (max-width: 620px) {
   .task-row {
-    grid-template-columns: auto minmax(0, 1fr);
-    padding: 10px 6px 8px 9px;
-    gap: 3px 7px;
-  }
-
-  .task-main {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  :deep(.task-actions) {
-    grid-column: 2;
-    grid-row: 2;
+    padding: 10px 5px 10px 8px;
+    gap: 6px;
   }
 
   .task-title {
