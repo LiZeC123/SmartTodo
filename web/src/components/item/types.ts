@@ -1,9 +1,3 @@
-export interface ButtonConfig {
-  name: string
-  desc: string
-  f: (idx: number, id: string) => void
-}
-
 export interface Item {
   id: string
   name: string

@@ -1,5 +1,4 @@
 <template>
-  <TodoSubmit></TodoSubmit>
   <div class="container">
     <!-- 美化后的 Tab 切换栏 -->
     <div class="tabs">
@@ -21,7 +20,6 @@
 import { ref, onMounted } from 'vue'
 import axios from 'axios'
 
-import TodoSubmit from '@/components/submit/TodoSubmit.vue'
 import MessageBox from '@/components/MessageBox.vue'
 import Footer from '@/components/footer/TodoFooter.vue'
 

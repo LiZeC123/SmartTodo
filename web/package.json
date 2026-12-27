@@ -12,15 +12,14 @@
     "preview": "vite preview",
     "build-only": "vite build",
     "analyze": "vite build --mode analyze",
+    "test": "vitest run",
     "type-check": "vue-tsc --noEmit -p tsconfig.app.json --composite false",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write src/"
   },
   "dependencies": {
-    "@fortawesome/fontawesome-svg-core": "^7.3.1",
-    "@fortawesome/free-solid-svg-icons": "^7.3.1",
-    "@fortawesome/vue-fontawesome": "^3.3.3",
+    "@lucide/vue": "^1.96.0",
     "axios": "^1.23.0",
     "chart.js": "^4.6.4",
     "dayjs": "^1.11.23",
@@ -41,6 +40,7 @@
     "rollup-plugin-visualizer": "^7.3.0",
     "typescript": "~6.0.3",
     "vite": "^8.4.6",
+    "vitest": "^4.1.12",
     "vue-tsc": "^3.4.4"
   }
 }

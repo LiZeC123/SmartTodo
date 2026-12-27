@@ -1,6 +1,4 @@
 <template>
-  <TodoSubmit />
-
   <main class="exercise-page">
     <header class="page-heading">
       <p class="eyebrow">运动记录</p>
@@ -180,7 +178,6 @@ import axios from 'axios'
 import dayjs from 'dayjs'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
-import TodoSubmit from '@/components/submit/TodoSubmit.vue'
 import type {
   ExerciseMutationResponse,
   ExerciseRecord,

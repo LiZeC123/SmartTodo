@@ -8,7 +8,7 @@
         </ItemLine>
         <div v-if="showSubTask[index]">
           <ItemLine class="subTask" v-for="(item, subIdx) in sortedData(gItem.children)" :key="item.id" :item="item"
-            :index="subIdx" :btn-cfg="btnCfg" @done="(idx, id) => $emit('done', idx, id)" :disable="props.disable">
+            :index="subIdx" @done="(idx, id) => $emit('done', idx, id)" :disable="props.disable">
           </ItemLine>
         </div>
       </ol>
@@ -19,14 +19,13 @@
 <script setup lang="ts">
 import { computed, ref, type Ref } from 'vue'
 
-import type { ButtonConfig, GroupedItem, Item } from './types'
+import type { GroupedItem, Item } from './types'
 import { byUpdateTime } from './sort';
 
 import ItemLine from './ItemLine.vue';
 
 const props = defineProps<{
   title?: string
-  btnCfg?: Array<ButtonConfig>
   data?: Array<GroupedItem>
   disable?: boolean
 }>()

@@ -1,5 +1,4 @@
 <template>
-  <TodoSubmit></TodoSubmit>
   <div class="container">
     <ItemGroupedList title="临期任务汇总" :data="dlTask" :disable="true"></ItemGroupedList>
     <Footer :is-admin="false" :config="footerConfig"></Footer>
@@ -10,7 +9,6 @@
 import axios from 'axios'
 import { onMounted, ref, type Ref } from 'vue'
 
-import TodoSubmit from '@/components/submit/TodoSubmit.vue'
 import ItemGroupedList from '@/components/item/ItemGroupedList.vue'
 import Footer from '@/components/footer/TodoFooter.vue'
 

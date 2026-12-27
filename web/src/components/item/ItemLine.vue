@@ -4,22 +4,19 @@
                 :disabled="disableItem" /></label>
         <p @mousedown="clickItem(item, $event)">{{ mapName(item) }}</p>
 
-        <ButtonGroup :btn-cfg="btnCfg" :index="index" :item="item"></ButtonGroup>
     </li>
 </template>
 
 <script setup lang="ts">
-import type { ButtonConfig, Item } from './types'
+import type { Item } from './types'
 import { mapName } from './mapper'
 
-import ButtonGroup from "./ButtonGroup.vue";
 import router from '@/router'
 import { computed } from 'vue';
 
 const props = defineProps<{
     item: Item
     index: number
-    btnCfg?: Array<ButtonConfig>
     disable?: boolean
 }>()
 
@@ -138,13 +135,13 @@ ul {
     background: #fff;
     position: relative;
     margin-bottom: 10px;
-    padding: 0 88px 0 42px;
+    padding: 0 16px 0 42px;
     border-radius: 3px;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);
 }
 
 .done {
-    border-left: 5px solid #999;
+    border-left-color: var(--task-tone-done);
     /*不透明度 0完全透明~1完全不透明*/
     opacity: 0.5;
     /*删除线效果*/
@@ -152,31 +149,31 @@ ul {
 }
 
 .single {
-    border-left: 5px solid #006666;
+    border-left-color: var(--task-tone-normal);
 }
 
 .repeatable {
-    border-left: 5px solid #08bf02;
+    border-left-color: var(--task-tone-repeat);
 }
 
 .specific-4 {
-    border-left: 5px solid rgba(0, 32, 238, 0.94);
+    border-left-color: var(--task-tone-urgent-4);
 }
 
 .specific-3 {
-    border-left: 5px solid #eee916;
+    border-left-color: var(--task-tone-urgent-3);
 }
 
 .specific-2 {
-    border-left: 5px solid #ff7700;
+    border-left-color: var(--task-tone-urgent-2);
 }
 
 .specific-1 {
-    border-left: 5px solid #ee0000;
+    border-left-color: var(--task-tone-urgent-1);
 }
 
 .specific {
-    border-left: 5px solid #ee0000;
+    border-left-color: var(--task-tone-urgent-1);
 }
 
 /*任务单选框*/

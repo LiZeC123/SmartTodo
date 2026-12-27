@@ -1,189 +1,189 @@
-<template>
-  <div class="card-page-container">
-    <!-- 页面标题 -->
-    <h1 class="page-title">功能导航</h1>
+<script setup lang="ts">
+import axios from 'axios'
+import { onMounted, ref } from 'vue'
 
-    <!-- 卡片容器 -->
-    <div class="cards-wrapper">
-      <!-- 循环渲染卡片 -->
-      <router-link v-for="(card, index) in cardList" :key="index" :to="card.path" class="card-item"
-        :target="card.isExternal ? '_blank' : '_self'">
-        <h3 class="card-title">{{ card.title }}</h3>
-        <span class="card-path">{{ card.path }}</span>
-      </router-link>
-    </div>
+interface NavItem {
+  title: string
+  to: string
+}
+
+const groups: { title: string; items: NavItem[] }[] = [
+  {
+    title: '任务与专注',
+    items: [
+      { title: '待办事项', to: '/todo' },
+      { title: '番茄钟', to: '/tomato' },
+      { title: '节律时钟', to: '/rhythm' }
+    ]
+  },
+  {
+    title: '记录与助理',
+    items: [
+      { title: '私人助理', to: '/assistant' },
+      { title: '运动记录', to: '/exercise' },
+      { title: '打卡记录', to: '/checkin' }
+    ]
+  },
+  {
+    title: '健康',
+    items: [
+      { title: '体重记录', to: '/weight/record' },
+      { title: '体重计划', to: '/weight/plan' }
+    ]
+  },
+  {
+    title: '数据',
+    items: [
+      { title: '今日数据', to: '/summary/today' },
+      { title: '长期数据', to: '/summary/longterm' },
+      { title: '系统日志', to: '/log' }
+    ]
+  }
+]
+
+const recentNotes = ref<NavItem[]>([])
+
+onMounted(async () => {
+  document.title = '全部功能'
+  try {
+    const response = await axios.post<{ title: string; path: string }[]>('/item/recentNote')
+    recentNotes.value = response.data.map((note) => ({
+      title: note.title,
+      to: `/${note.path.replace(/^\/+/, '')}`
+    }))
+  } catch {
+    recentNotes.value = []
+  }
+})
+</script>
+
+<template>
+  <div class="nav-page">
+    <header class="nav-heading">
+      <h1>全部功能</h1>
+    </header>
+
+    <section v-if="recentNotes.length" class="nav-group" aria-labelledby="recent-notes-title">
+      <h2 id="recent-notes-title">最近便签</h2>
+      <div class="nav-grid">
+        <RouterLink
+          v-for="note in recentNotes"
+          :key="note.to"
+          :to="note.to"
+          class="nav-card nav-card--recent"
+        >
+          {{ note.title }}
+        </RouterLink>
+      </div>
+    </section>
+
+    <section
+      v-for="group in groups"
+      :key="group.title"
+      class="nav-group"
+      :aria-labelledby="`nav-${group.title}`"
+    >
+      <h2 :id="`nav-${group.title}`">{{ group.title }}</h2>
+      <div class="nav-grid">
+        <RouterLink
+          v-for="item in group.items"
+          :key="item.to"
+          :to="item.to"
+          class="nav-card"
+        >
+          {{ item.title }}
+        </RouterLink>
+      </div>
+    </section>
   </div>
 </template>
 
-<script setup lang="ts">
-import axios from 'axios';
-import { computed, onMounted, ref, type Ref } from 'vue';
-
-// 定义卡片数据类型
-interface CardConfig {
-  title: string;       // 卡片标题
-  path: string;        // 路由路径
-  isExternal?: boolean;// 是否新标签页打开（默认false，内部路由）
-}
-
-// 路由列表
-const head: CardConfig[] = [
-  { title: '待办事项', path: '/todo' },
-  { title: '番茄时钟', path: '/tomato' },
-  { title: '节律时钟', path: '/rhythm' },
-  { title: '运动记录', path: '/exercise' },
-  { title: '私人助理', path: '/assistant' },
-  { title: '体重记录', path: '/weight/record' },
-  { title: '体重计划', path: '/weight/plan' },
-];
-
-const dyNote: Ref<CardConfig[]> = ref([
-  { title: '加载中', path: '/' },
-  { title: '加载中', path: '/' },
-  { title: '加载中', path: '/' },
-  { title: '加载中', path: '/' },
-])
-
-const tail: CardConfig[] = [
-  { title: '打卡记录', path: '/checkin' },
-  { title: '系统日志', path: '/log' },
-  { title: '今日数据', path: '/summary/today' },
-  { title: '长期数据', path: '/summary/longterm' },
-]
-
-
-onMounted(() => {
-  // 动态加载最近访问的note, 可以更快的达到目标页面
-  axios.post<CardConfig[]>('/item/recentNote').then((res) => {
-    dyNote.value = res.data
-  })
-})
-
-const cardList = computed(() => {
-  return head.concat(dyNote.value, tail)
-})
-
-</script>
-
 <style scoped>
-/* 页面容器 */
-.card-page-container {
-  max-width: 1200px;
+.nav-page {
+  width: min(880px, calc(100% - 32px));
   margin: 0 auto;
-  padding: 40px 20px;
-  font-family: Arial, sans-serif;
+  padding: 30px 0 40px;
 }
 
-/* 页面标题 */
-.page-title {
-  text-align: center;
-  color: #2c3e50;
-  margin-bottom: 40px;
-  font-size: 28px;
-  font-weight: 600;
+.nav-heading h1 {
+  margin: 0 0 25px;
+  font-size: clamp(25px, 3vw, 32px);
+  letter-spacing: -0.03em;
 }
 
-/* 卡片网格布局 */
-.cards-wrapper {
+.nav-group + .nav-group {
+  margin-top: 25px;
+}
+
+.nav-group h2 {
+  margin: 0 0 9px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.nav-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
-/* 单个卡片样式（router-link 本身是a标签） */
-.card-item {
-  display: block;
-  /* 让链接占满整个卡片区域 */
-  background: #ffffff;
-  border-radius: 8px;
-  padding: 24px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
-  transition: all 0.3s ease;
-  border: 1px solid #f5f5f5;
+.nav-card {
+  display: flex;
+  align-items: center;
+  min-height: 58px;
+  padding: 12px 16px;
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  font-size: 15px;
+  font-weight: 650;
   text-decoration: none;
-  /* 去掉链接默认下划线 */
-  cursor: pointer;
-  /* 鼠标悬浮显示手型 */
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 140ms ease;
 }
 
-/* 卡片悬浮效果 */
-.card-item:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-  border-color: #e8f4ff;
-  background-color: #f8fbff;
+.nav-card:hover {
+  color: var(--color-accent-strong);
+  border-color: #a9cdc7;
+  transform: translateY(-1px);
 }
 
-/* 卡片标题 */
-.card-title {
-  margin: 0 0 8px 0;
-  color: #2c3e50;
-  font-size: 18px;
-  font-weight: 600;
+.nav-card--recent {
+  overflow: hidden;
+  border-left: 3px solid var(--color-accent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 路由路径文本 */
-.card-path {
-  color: #666666;
-  font-size: 14px;
-  opacity: 0.8;
-  font-family: 'Courier New', monospace;
-  /* 路径用等宽字体更易读 */
-}
-
-/* ========== 移动端紧凑布局（PC端效果完全不变） ========== */
-@media (max-width: 768px) {
-
-  /* 容器内边距缩小，增加可视区域 */
-  .card-page-container {
-    padding: 16px 12px;
+@media (max-width: 720px) {
+  .nav-page {
+    width: calc(100% - 24px);
+    padding-top: 20px;
   }
 
-  /* 标题缩小，减少上下边距 */
-  .page-title {
-    font-size: 22px;
-    margin-bottom: 20px;
+  .nav-heading h1 {
+    margin-bottom: 18px;
   }
 
-  /* 改用两列等宽布局，大幅提升卡片密度 */
-  .cards-wrapper {
-    grid-template-columns: repeat(2, minmax(130px, 1fr));
-    gap: 12px;
+  .nav-group + .nav-group {
+    margin-top: 19px;
   }
 
-  /* 缩小卡片内边距，降低单个卡片高度 */
-  .card-item {
-    padding: 12px;
+  .nav-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
-  /* 标题字体缩小，行距紧凑 */
-  .card-title {
-    font-size: 15px;
-    margin-bottom: 4px;
-  }
-
-  /* 路径字体缩小，更节省空间 */
-  .card-path {
-    font-size: 11px;
-  }
-}
-
-/* 针对超小屏（如宽度 ≤ 400px）进一步微调，保持两列且不牺牲可读性 */
-@media (max-width: 400px) {
-  .cards-wrapper {
-    gap: 10px;
-  }
-
-  .card-item {
-    padding: 10px;
-  }
-
-  .card-title {
+  .nav-card {
+    min-height: 52px;
+    padding: 10px 12px;
     font-size: 14px;
-  }
-
-  .card-path {
-    font-size: 10px;
   }
 }
 </style>

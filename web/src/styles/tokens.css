@@ -1,0 +1,55 @@
+:root {
+  color-scheme: light;
+  --font-sans: "Avenir Next", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  --color-bg: #f2f5f7;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f7f9fb;
+  --color-surface-strong: #eaf0f3;
+  --color-text: #1f2b36;
+  --color-text-muted: #667685;
+  --color-text-soft: #8896a3;
+  --color-border: #dce5ea;
+  --color-border-strong: #c5d3dc;
+
+  --color-accent: #286b65;
+  --color-accent-strong: #1f5954;
+  --color-accent-soft: #e0efec;
+  --color-info: #426c98;
+  --color-info-soft: #e8f0f8;
+  --color-warning: #9b6529;
+  --color-warning-soft: #faf0e0;
+  --color-danger: #b44949;
+  --color-danger-soft: #fae8e8;
+  --color-success: #397350;
+  --color-success-soft: #e6f2e9;
+  --task-tone-normal: #2b716b;
+  --task-tone-normal-soft: #e4f1ef;
+  --task-tone-repeat: #397651;
+  --task-tone-repeat-soft: #e5f1e8;
+  --task-tone-urgent-1: #b54c4c;
+  --task-tone-urgent-1-soft: #f8e5e5;
+  --task-tone-urgent-2: #aa642d;
+  --task-tone-urgent-2-soft: #faeddf;
+  --task-tone-urgent-3: #866b21;
+  --task-tone-urgent-3-soft: #f8f0d8;
+  --task-tone-urgent-4: #426c98;
+  --task-tone-urgent-4-soft: #e6eef7;
+  --task-tone-done: #86939d;
+  --task-tone-done-soft: #eef1f3;
+
+  --shadow-sm: 0 1px 2px rgba(31, 43, 54, 0.05);
+  --shadow-md: 0 10px 28px rgba(31, 43, 54, 0.08);
+  --shadow-lg: 0 18px 48px rgba(31, 43, 54, 0.14);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+}

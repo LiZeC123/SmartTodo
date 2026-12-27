@@ -1,247 +1,302 @@
+<script setup lang="ts">
+import axios from 'axios'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import TodoFooter from '@/components/footer/TodoFooter.vue'
+import TaskComposer from '@/components/todo/TaskComposer.vue'
+import TaskSection from '@/components/todo/TaskSection.vue'
+import { selectFile } from '@/components/footer/tools'
+import type { FooterConfig } from '@/components/footer/types'
+import { useClockRuntime } from '@/features/clocks/runtime'
+import { useTaskCollection } from '@/features/todo/useTaskCollection'
+import type { CreateTaskInput, TaskAction, TaskItem } from '@/features/todo/types'
+
+const collection = useTaskCollection()
+const runtime = useClockRuntime()
+const router = useRouter()
+const composerKey = ref(0)
+const notice = ref('')
+const pageError = ref('')
+const isAdmin = ref(false)
+
+const activeTomato = computed(() =>
+  runtime.active.value?.kind === 'tomato' ? runtime.active.value : null
+)
+
+async function refresh(): Promise<void> {
+  await collection.load()
+}
+
+async function createTask(input: CreateTaskInput): Promise<void> {
+  const created = await collection.create(input)
+  if (created) {
+    composerKey.value += 1
+    pageError.value = ''
+    notice.value = input.itemType === 'note' ? '便签已创建，可以在列表中打开。' : '任务已添加。'
+  } else {
+    pageError.value = collection.error.value
+  }
+}
+
+async function handleAction(action: TaskAction, item: TaskItem): Promise<void> {
+  pageError.value = ''
+  notice.value = ''
+  if (action === 'start-tomato') {
+    const result = await runtime.startTomato(item.id)
+    if (result.success) notice.value = `已开始 ${item.name} 的番茄钟。`
+    else pageError.value = result.message
+    return
+  }
+  const success = await collection.perform(action, item)
+  if (success) notice.value = '任务状态已更新。'
+  else pageError.value = collection.error.value
+}
+
+function onFocus(): void {
+  if (!collection.loading.value) void refresh()
+}
+
+const footerConfig: FooterConfig[] = [
+  { name: '总结列表', needAdmin: false, f: () => void router.push('/summary/today') },
+  { name: '上传文件', needAdmin: false, f: selectFile },
+  { name: '查看日志', needAdmin: true, f: () => void router.push('/log') },
+  { name: '退出登录', needAdmin: false, f: () => void logout() }
+]
+
+async function uploadFile(file: File | undefined): Promise<void> {
+  if (!file) {
+    pageError.value = '请选择需要上传的文件。'
+    return
+  }
+  try {
+    const form = new FormData()
+    form.append('myFile', file)
+    await axios.post('/file/upload', form)
+    notice.value = '文件已上传，并作为待办添加到列表中。'
+    await refresh()
+  } catch {
+    pageError.value = '文件上传失败，请稍后重试。'
+  }
+}
+
+async function logout(): Promise<void> {
+  await axios.post('/logout')
+  await router.push('/login')
+}
+
+onMounted(() => {
+  document.title = '待办事项'
+  void refresh()
+  void axios.get<boolean>('/meta/isAdmin').then((response) => (isAdmin.value = response.data))
+  window.addEventListener('focus', onFocus)
+})
+onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
+
+watch(
+  () => activeTomato.value?.revision ?? 0,
+  (revision, previousRevision) => {
+    if (previousRevision !== 0) void refresh()
+  }
+)
+</script>
+
 <template>
-  <TodoSubmit :enableSubmit="true" @commit="doCommitTodo" :home-path="homePage"></TodoSubmit>
+  <div class="todo-page">
+    <header class="page-heading">
+      <div>
+        <p class="eyebrow">待办工作台</p>
+        <h1>把注意力放在下一件事上</h1>
+        <p class="heading-copy">先在活动清单里整理，再把今天真正要做的事加入今日任务。</p>
+      </div>
+      <RouterLink to="/tomato" class="focus-link">
+        <span>当前番茄</span>
+        <strong v-if="activeTomato">{{ runtime.formattedRemaining.value }}</strong>
+        <strong v-else>开始专注</strong>
+      </RouterLink>
+    </header>
 
-  <div class="container">
-    <!-- 待办事项模块 -->
-    <ItemList title="今日任务" :btnCfg="tCfg" :data="tTask" @done="(idx, id) => incTime(tTask)(idx, id)"
-      @item-click="itemClick" @header-click="openTomatoPage">
-    </ItemList>
-    <ItemList title="活动清单" :btnCfg="aCfg" :data="aTask" @done="(idx, id) => incTime(aTask)(idx, id)"
-      @item-click="itemClick">
-    </ItemList>
+    <TaskComposer
+      :key="composerKey"
+      :submitting="collection.saving.value"
+      :error="pageError"
+      @submit="createTask"
+    />
 
-    <!-- Note编辑器, 仅对Note类型页面生效  -->
-    <NoteEditor v-if="initContent" :init-content="initContent" @save="saveNote"></NoteEditor>
+    <p v-if="notice" class="page-notice" role="status">{{ notice }}</p>
+    <p v-if="collection.error.value && !pageError" class="page-error" role="alert">
+      {{ collection.error.value }}
+      <button type="button" @click="refresh">重新加载</button>
+    </p>
 
-    <TodoFooter :is-admin="isAdmin" :config="footerConfig" @upload-file="uploadFile"></TodoFooter>
+    <div class="todo-layout">
+      <div class="todo-layout__main">
+        <TaskSection
+          title="今日任务"
+          description="按加入顺序排列，最多投入今天的精力预算。"
+          :tasks="collection.todayTask.value"
+          :actions="['complete', 'return-to-backlog', 'start-tomato', 'remove']"
+          :loading="collection.loading.value"
+          :pending="collection.saving.value"
+          :active-clock-item-id="activeTomato?.itemId"
+          :active-clock-title="activeTomato ? `番茄钟进行中 · ${runtime.formattedRemaining.value}` : ''"
+          empty-text="今天还没有安排任务，可以从活动清单加入。"
+          @action="handleAction"
+        />
+      </div>
+      <div class="todo-layout__side">
+        <TaskSection
+          title="活动清单"
+          description="按优先级自动排序。完成一个任务前，先估计需要几个番茄钟。"
+          :tasks="collection.activeTask.value"
+          :actions="[
+            'complete',
+            'move-to-today',
+            'increase-estimate',
+            'remove'
+          ]"
+          :loading="collection.loading.value"
+          :pending="collection.saving.value"
+          :active-clock-item-id="activeTomato?.itemId"
+          empty-text="活动清单是空的，先添加一件想推进的事。"
+          @action="handleAction"
+        />
+      </div>
+    </div>
 
-    <AlertBox :text="alertText"></AlertBox>
+    <div class="todo-footer">
+      <TodoFooter :is-admin="isAdmin" :config="footerConfig" @upload-file="uploadFile" />
+    </div>
   </div>
 </template>
 
-<script setup lang="ts">
-import axios from 'axios'
-import { onMounted, ref, type Ref } from 'vue'
-import { useRoute } from 'vue-router'
-import router from '@/router'
-
-import TodoSubmit from '@/components/submit/TodoSubmit.vue'
-import ItemList from '@/components/item/ItemList.vue'
-import NoteEditor from '@/components/editor/NoteEditor.vue'
-import TodoFooter from '@/components/footer/TodoFooter.vue'
-import AlertBox from '@/components/AlertBox.vue'
-
-import type { CreateType, CreateItem, FuncData } from '@/components/submit/types'
-import type { Item } from '@/components/item/types'
-import type { FooterConfig } from '@/components/footer/types'
-import { selectFile } from '@/components/footer/tools'
-import { byCalcValue, byUpdateTime } from '@/components/item/sort'
-
-const $router = useRoute()
-// 父Item的Id, 对于主界面, 此属性为undefined, 对于Note页面, 此属性为父Item的ID
-let parent: string | undefined = undefined
-let homePage: string | undefined = undefined
-
-onMounted(() => {
-  parent = $router.params.id as string
-  if (parent != undefined) {
-    homePage = "/todo"
-  }
-  loadItem()
-  loadNote()
-  loadIsAdmin()
-  window.onfocus = loadItem
-})
-
-// ========================================================== TodoSubmit 相关配置 ==========================================================
-function doCommitTodo(type: CreateType, data: FuncData | CreateItem) {
-  // 1. 注入parent属性
-  data.parent = parent
-  if (type === 'func') {
-    axios.post('/admin/func', data).then(loadItem)
-  } else if (type === 'file') {
-    // 由于文件下载可能耗时较长, 因此需要先创建一个占位符来提示用户已经提交成功
-    createFilePlaceHold('文件正在下载,请稍等...')
-    axios.post('/item/create', data).then(loadItem)
-  } else if (type === 'create') {
-    axios.post('/item/create', data).then(loadItem)
-  } else {
-    throw new Error('未知的Create类型')
-  }
-}
-
-
-// ========================================================== ItemList 相关配置 ==========================================================
-const tTask: Ref<Item[]> = ref([])
-const aTask: Ref<Item[]> = ref([])
-
-const tCfg = [
-  {
-    name: 'angle-double-down',
-    desc: '退回到活动清单',
-    f: (index: number, id: string) => {
-      axios.post<boolean>('/item/back', { id }).then(() => {
-        aTask.value.push(...tTask.value.splice(index, 1))
-        aTask.value.sort(byCalcValue)
-      })
-    }
-  }
-]
-
-const aCfg = [
-  {
-    name: 'trash-alt',
-    desc: '删除此项目',
-    f: (index: number, id: string) => {
-      axios.post('/item/remove', { id }).then(() => aTask.value.splice(index, 1))
-    }
-  },
-  {
-    name: 'angle-double-up',
-    desc: '添加到今日任务',
-    f: (index: number, id: string) => {
-      axios.post('/item/toTodayTask', { id }).then(() => {
-        // aTask.value[index].create_time = new Date().toISOString()
-        tTask.value.push(...aTask.value.splice(index, 1))
-      })
-    }
-  },
-  {
-    name: 'calculator',
-    desc: '增加预计时间',
-    f: (index: number, id: string) => {
-      const expT = aTask.value[index].expected_tomato
-      if (expT >= 4) {
-        alert("单个任务的番茄钟数量不建议超过4个")
-      } else {
-        axios.post('/item/incExpTime', { id }).then(() => (aTask.value[index].expected_tomato += 1))
-      }
-    }
-  }
-]
-
-interface AllData {
-  todayTask: Item[]
-  activeTask: Item[]
-}
-
-function loadItem() {
-  axios.post<AllData>('/item/getAll', { parent }).then((res) => {
-    tTask.value = res.data.todayTask
-    // 今日任务按照添加顺序排序
-    tTask.value.sort(byUpdateTime)
-    aTask.value = res.data.activeTask
-    // 活动清单需要按照重要程度进行排序
-    aTask.value.sort(byCalcValue)
-  })
-}
-
-
-function incTime(xTask: Item[]) {
-  return (index: number, id: string) => {
-    axios.post('/item/incUsedTime', { id }).then(() => (xTask[index].used_tomato += 1))
-  }
-}
-
-
-function createFilePlaceHold(name: string) {
-  const item: Item = {
-    id: '1',
-    name,
-    item_type: 'file',
-    create_time: new Date().toISOString(),
-    update_time: new Date().toISOString(),
-    repeatable: false,
-    specific: 0,
-    expected_tomato: 1,
-    used_tomato: 0
-  }
-  tTask.value.unshift(item)
-}
-
-function itemClick(event: MouseEvent) {
-  if (event.button === 2) {
-    alertText.value = '链接已复制'
-    setTimeout(() => (alertText.value = undefined), 500)
-  }
-}
-
-function openTomatoPage() {
-  window.open('/tomato')
-}
-
-
-// ========================================================== NoteEditor 相关配置 ==========================================================
-const initContent = ref('')
-
-function loadNote() {
-  if (parent === undefined) {
-    return
-  }
-
-  const data = { id: parent }
-  axios.post<string>('/item/getTitle', data).then((res) => (document.title = res.data))
-  axios.post<string>('/note/content', data).then((res) => (initContent.value = res.data))
-}
-
-function saveNote(content: string) {
-  axios.post('note/update', { id: parent, content }).then(() => {
-    alertText.value = '文档已保存'
-    setTimeout(() => (alertText.value = undefined), 500)
-  })
-}
-
-
-// ========================================================== Footer 相关配置 ==========================================================
-const footerConfig: FooterConfig[] = [
-  { name: '总结列表', needAdmin: false, f: () => router.push({ path: '/summary' }) },
-  { name: '上传文件', needAdmin: false, f: selectFile },
-  { name: '查看日志', needAdmin: true, f: () => router.push({ path: '/log' }) },
-  {
-    name: '退出登录',
-    needAdmin: false,
-    f: () => {
-      axios.post("/logout")
-      router.push({ path: '/login' })
-    }
-  }
-]
-
-const isAdmin = ref(false)
-
-function loadIsAdmin() {
-  axios.get<boolean>('/meta/isAdmin').then((rep) => (isAdmin.value = rep.data))
-}
-
-function uploadFile(file: File | undefined) {
-  if (file === undefined) {
-    alert('请选择上传文件')
-    return
-  }
-
-  createFilePlaceHold('文件正在上传, 请稍等...')
-
-  const form = new FormData()
-  form.append('myFile', file)
-  if (parent) {
-    form.append('parent', parent)
-  }
-
-  const config = { headers: { 'Content-Type': 'multipart/form-data' } }
-
-  axios.post('/file/upload', form, config).then(loadItem)
-}
-
-
-// ========================================================== Alert 相关配置 ==========================================================
-const alertText: Ref<string | undefined> = ref('')
-
-</script>
-
 <style scoped>
-.container {
-  max-width: 1000px;
-  padding: 0 10px;
+.todo-page {
+  width: min(1120px, calc(100% - 32px));
   margin: 0 auto;
+  padding: 34px 0 40px;
+}
+
+.page-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  gap: 24px;
+}
+
+.eyebrow {
+  margin: 0 0 5px;
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+}
+
+.page-heading h1 {
+  margin: 0;
+  font-size: clamp(25px, 3.2vw, 34px);
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+
+.heading-copy {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+}
+
+.focus-link {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-width: 120px;
+  padding: 11px 15px;
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+}
+
+.focus-link span {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.focus-link strong {
+  color: var(--color-accent-strong);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.page-notice,
+.page-error {
+  margin: 14px 0 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.page-notice {
+  color: var(--color-success);
+  background: var(--color-success-soft);
+}
+
+.page-error {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.page-error button {
+  margin-left: 8px;
+  padding: 0;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-weight: 650;
+  text-decoration: underline;
+}
+
+.todo-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  align-items: start;
+  margin-top: 18px;
+  gap: 18px;
+}
+
+.todo-footer {
+  margin-top: 26px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 900px) {
+  .todo-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .todo-page {
+    width: calc(100% - 20px);
+    padding-top: 22px;
+  }
+
+  .page-heading {
+    align-items: flex-start;
+  }
+
+  .page-heading .eyebrow,
+  .heading-copy,
+  .focus-link {
+    display: none;
+  }
+
+  .page-heading h1 {
+    font-size: 24px;
+  }
 }
 </style>
