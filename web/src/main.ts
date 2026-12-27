@@ -8,6 +8,7 @@ import './styles/base.css'
 
 // axios相关配置
 axios.defaults.baseURL = '/api'
+axios.defaults.timeout = 30_000
 
 axios.interceptors.response.use(
   (res) => {

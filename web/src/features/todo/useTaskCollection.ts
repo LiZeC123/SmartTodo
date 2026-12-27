@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import * as api from './api'
 import { sortByPriority, sortByUpdateTime } from './model'
+import { applyOptimisticTaskAction } from './optimistic'
 import type { CreateTaskInput, TaskAction, TaskItem } from './types'
 
 export function useTaskCollection(parentId?: number) {
@@ -8,6 +9,7 @@ export function useTaskCollection(parentId?: number) {
   const activeTask = ref<TaskItem[]>([])
   const loading = ref(false)
   const saving = ref(false)
+  const pendingIds = ref<number[]>([])
   const error = ref('')
 
   async function load(): Promise<void> {
@@ -40,7 +42,18 @@ export function useTaskCollection(parentId?: number) {
   }
 
   async function perform(action: Exclude<TaskAction, 'start-tomato'>, item: TaskItem): Promise<boolean> {
-    saving.value = true
+    if (pendingIds.value.includes(item.id)) return false
+    if (action === 'increase-estimate' && item.expected_tomato >= 4) {
+      error.value = '预计番茄数最多为 4 个。'
+      return false
+    }
+    pendingIds.value = [...pendingIds.value, item.id]
+    error.value = ''
+
+    const next = applyOptimisticTaskAction(todayTask.value, activeTask.value, action, item)
+    todayTask.value = next.todayTask
+    activeTask.value = next.activeTask
+
     try {
       let success = true
       if (action === 'complete') success = await api.completeTask(item.id)
@@ -48,16 +61,15 @@ export function useTaskCollection(parentId?: number) {
       if (action === 'remove') success = await api.removeTask(item.id)
       if (action === 'move-to-today') success = await api.moveTaskToToday(item.id)
       if (action === 'increase-estimate') success = await api.increaseTaskEstimate(item.id)
-      if (!success) error.value = '操作没有生效，任务状态可能已经变化，已为你刷新。'
-      await load()
+      if (!success) error.value = '操作失败，界面可能已过期，请刷新列表确认最新状态。'
       return success
     } catch {
-      error.value = '操作失败，请稍后重试。'
+      error.value = '操作失败或请求超时，请刷新列表确认最新状态。'
       return false
     } finally {
-      saving.value = false
+      pendingIds.value = pendingIds.value.filter((id) => id !== item.id)
     }
   }
 
-  return { todayTask, activeTask, loading, saving, error, load, create, perform }
+  return { todayTask, activeTask, loading, saving, pendingIds, error, load, create, perform }
 }

@@ -15,7 +15,6 @@ const collection = useTaskCollection()
 const runtime = useClockRuntime()
 const router = useRouter()
 const composerKey = ref(0)
-const notice = ref('')
 const pageError = ref('')
 const isAdmin = ref(false)
 
@@ -32,24 +31,17 @@ async function createTask(input: CreateTaskInput): Promise<void> {
   if (created) {
     composerKey.value += 1
     pageError.value = ''
-    notice.value = input.itemType === 'note' ? '便签已创建，可以在列表中打开。' : '任务已添加。'
-  } else {
-    pageError.value = collection.error.value
   }
 }
 
 async function handleAction(action: TaskAction, item: TaskItem): Promise<void> {
   pageError.value = ''
-  notice.value = ''
   if (action === 'start-tomato') {
     const result = await runtime.startTomato(item.id)
-    if (result.success) notice.value = `已开始 ${item.name} 的番茄钟。`
-    else pageError.value = result.message
+    if (!result.success) pageError.value = result.message
     return
   }
-  const success = await collection.perform(action, item)
-  if (success) notice.value = '任务状态已更新。'
-  else pageError.value = collection.error.value
+  await collection.perform(action, item)
 }
 
 function onFocus(): void {
@@ -72,7 +64,6 @@ async function uploadFile(file: File | undefined): Promise<void> {
     const form = new FormData()
     form.append('myFile', file)
     await axios.post('/file/upload', form)
-    notice.value = '文件已上传，并作为待办添加到列表中。'
     await refresh()
   } catch {
     pageError.value = '文件上传失败，请稍后重试。'
@@ -118,14 +109,13 @@ watch(
     <TaskComposer
       :key="composerKey"
       :submitting="collection.saving.value"
-      :error="pageError"
+      :error="pageError || collection.error.value"
       @submit="createTask"
     />
 
-    <p v-if="notice" class="page-notice" role="status">{{ notice }}</p>
-    <p v-if="collection.error.value && !pageError" class="page-error" role="alert">
+    <p v-if="collection.error.value" class="page-error" role="alert">
       {{ collection.error.value }}
-      <button type="button" @click="refresh">重新加载</button>
+      <button type="button" @click="refresh">刷新列表</button>
     </p>
 
     <div class="todo-layout">
@@ -136,7 +126,7 @@ watch(
           :tasks="collection.todayTask.value"
           :actions="['complete', 'return-to-backlog']"
           :loading="collection.loading.value"
-          :pending="collection.saving.value"
+          :pending-ids="collection.pendingIds.value"
           :active-clock-item-id="activeTomato?.itemId"
           :active-clock-title="activeTomato ? `番茄钟进行中 · ${runtime.formattedRemaining.value}` : ''"
           empty-text="今天还没有安排任务，可以从活动清单加入。"
@@ -155,7 +145,7 @@ watch(
             'remove'
           ]"
           :loading="collection.loading.value"
-          :pending="collection.saving.value"
+          :pending-ids="collection.pendingIds.value"
           :active-clock-item-id="activeTomato?.itemId"
           empty-text="活动清单是空的，先添加一件想推进的事。"
           @action="handleAction"

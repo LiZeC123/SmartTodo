@@ -10,11 +10,11 @@ withDefaults(
     actions: TaskAction[]
     loading?: boolean
     emptyText?: string
-    pending?: boolean
+    pendingIds?: number[]
     activeClockItemId?: number | null
     activeClockTitle?: string
   }>(),
-  { description: '', loading: false, emptyText: '暂时没有任务', pending: false }
+  { description: '', loading: false, emptyText: '暂时没有任务', pendingIds: () => [] }
 )
 
 defineEmits<{
@@ -41,7 +41,7 @@ defineEmits<{
         :key="item.id"
         :item="item"
         :actions="actions"
-        :pending="pending"
+        :pending="pendingIds.includes(item.id)"
         :disable-checkbox="
           activeClockItemId === item.id && activeClockItemId != null
         "

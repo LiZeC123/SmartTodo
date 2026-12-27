@@ -7,6 +7,7 @@ import TaskSection from '@/components/todo/TaskSection.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { useClockRuntime } from '@/features/clocks/runtime'
 import { completeTask, fetchTomatoTasks } from '@/features/todo/api'
+import { applyOptimisticTaskAction } from '@/features/todo/optimistic'
 import type { TaskAction, TaskItem } from '@/features/todo/types'
 
 interface TimelineItem {
@@ -24,9 +25,8 @@ const runtime = useClockRuntime()
 const tasks = ref<TaskItem[]>([])
 const report = ref<TomatoReport>({ counter: { tomatoCounts: 0, totalMinutes: 0 }, items: [] })
 const loading = ref(false)
-const pending = ref(false)
+const pendingIds = ref<number[]>([])
 const pageError = ref('')
-const notice = ref('')
 
 const tomatoClock = computed(() =>
   runtime.active.value?.kind === 'tomato' ? runtime.active.value : null
@@ -71,22 +71,23 @@ async function handleAction(action: TaskAction, item: TaskItem): Promise<void> {
   if (action === 'start-tomato') {
     const result = await runtime.startTomato(item.id)
     if (result.success) {
-      notice.value = `已开始 ${item.name}。`
       pageError.value = ''
     } else pageError.value = result.message
     return
   }
   if (action === 'complete') {
-    pending.value = true
+    if (pendingIds.value.includes(item.id)) return
+    pendingIds.value = [...pendingIds.value, item.id]
+    pageError.value = ''
+    const next = applyOptimisticTaskAction(tasks.value, [], 'complete', item)
+    tasks.value = next.todayTask
     try {
       const success = await completeTask(item.id)
-      if (success) notice.value = '任务已标记完成。'
-      else pageError.value = '任务状态已经变化，列表已刷新。'
-      await loadTasks()
+      if (!success) pageError.value = '操作失败，界面可能已过期，请刷新列表确认最新状态。'
     } catch {
-      pageError.value = '操作失败，请稍后重试。'
+      pageError.value = '操作失败或请求超时，请刷新列表确认最新状态。'
     } finally {
-      pending.value = false
+      pendingIds.value = pendingIds.value.filter((id) => id !== item.id)
     }
   }
 }
@@ -122,8 +123,10 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
       <RouterLink to="/rhythm" class="secondary-link">切换到节律时钟 →</RouterLink>
     </header>
 
-    <p v-if="pageError" class="page-error" role="alert">{{ pageError }}</p>
-    <p v-if="notice" class="page-notice" role="status">{{ notice }}</p>
+    <div v-if="pageError" class="page-error" role="alert">
+      {{ pageError }}
+      <button type="button" @click="refresh">刷新</button>
+    </div>
 
     <section v-if="tomatoClock" class="focus-panel">
       <ClockProgressRing
@@ -181,7 +184,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
           :tasks="tasks"
           :actions="['complete', 'start-tomato']"
           :loading="loading"
-          :pending="pending"
+          :pending-ids="pendingIds"
           :active-clock-item-id="tomatoClock?.itemId"
           :active-clock-title="tomatoClock ? '当前番茄任务' : ''"
           empty-text="今日任务还是空的。请到待办页把任务加入今日清单。"
@@ -278,6 +281,17 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 .page-error {
   color: var(--color-danger);
   background: var(--color-danger-soft);
+}
+
+.page-error button {
+  margin-left: 8px;
+  padding: 0;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-weight: 650;
+  text-decoration: underline;
 }
 
 .page-notice {

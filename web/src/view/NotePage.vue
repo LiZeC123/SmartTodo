@@ -20,7 +20,6 @@ const savedContent = ref('')
 const loading = ref(true)
 const saving = ref(false)
 const pageError = ref('')
-const notice = ref('')
 const saveNotice = ref<{ kind: 'success' | 'error'; message: string } | null>(null)
 const composerKey = ref(0)
 const dirty = computed(() => content.value !== savedContent.value)
@@ -94,9 +93,6 @@ async function createSubtask(input: CreateTaskInput): Promise<void> {
   const success = await collection.create(input)
   if (success) {
     composerKey.value += 1
-    notice.value = '子任务已添加。'
-  } else {
-    pageError.value = collection.error.value
   }
 }
 
@@ -105,9 +101,7 @@ async function handleAction(action: TaskAction, item: TaskItem): Promise<void> {
     pageError.value = '番茄钟请从番茄钟页面或全局入口开始。'
     return
   }
-  const success = await collection.perform(action, item)
-  if (success) notice.value = '子任务状态已更新。'
-  else pageError.value = collection.error.value
+  await collection.perform(action, item)
 }
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -162,7 +156,10 @@ watch(
     </header>
 
     <p v-if="pageError" class="page-error" role="alert">{{ pageError }}</p>
-    <p v-if="notice" class="page-notice" role="status">{{ notice }}</p>
+    <p v-if="collection.error.value" class="page-error" role="alert">
+      {{ collection.error.value }}
+      <button type="button" @click="collection.load()">刷新列表</button>
+    </p>
 
     <div v-if="loading" class="loading-panel">正在加载便签…</div>
     <template v-else>
@@ -176,7 +173,7 @@ watch(
         <TaskComposer
           :key="composerKey"
           :submitting="collection.saving.value"
-          :error="pageError"
+          :error="pageError || collection.error.value"
           @submit="createSubtask"
         />
         <div class="subtasks__lists">
@@ -185,7 +182,7 @@ watch(
             :tasks="collection.todayTask.value"
             :actions="['complete', 'return-to-backlog']"
             :loading="collection.loading.value"
-            :pending="collection.saving.value"
+            :pending-ids="collection.pendingIds.value"
             :active-clock-item-id="activeTomato?.itemId"
             :active-clock-title="activeTomato ? '番茄钟进行中' : ''"
             empty-text="这个便签还没有今日子任务。"
@@ -196,7 +193,7 @@ watch(
             :tasks="collection.activeTask.value"
             :actions="['complete', 'increase-estimate', 'move-to-today', 'remove']"
             :loading="collection.loading.value"
-            :pending="collection.saving.value"
+            :pending-ids="collection.pendingIds.value"
             :active-clock-item-id="activeTomato?.itemId"
             :active-clock-title="activeTomato ? '番茄钟进行中' : ''"
             empty-text="暂时没有待执行的子任务。"
@@ -304,6 +301,17 @@ watch(
 .page-error {
   color: var(--color-danger);
   background: var(--color-danger-soft);
+}
+
+.page-error button {
+  margin-left: 8px;
+  padding: 0;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-weight: 650;
+  text-decoration: underline;
 }
 
 .page-notice {
