@@ -1,6 +1,6 @@
 from flask import Blueprint, request
 
-from app import clock_coordinator, rhythm_manager
+from app import rhythm_manager
 from app.services.rhythm_manager import (
     DEFAULT_ACTIVITY_MINUTES,
     DEFAULT_REST_MINUTES,
@@ -15,7 +15,7 @@ rhythm_bp = Blueprint("rhythm", __name__)
 @authority_check()
 def start_rhythm(owner: str):
     data: dict = request.get_json(silent=True) or {}
-    state, message = clock_coordinator.start_rhythm_session(
+    state, message = rhythm_manager.start_session(
         owner,
         data.get("title", ""),
         data.get("activityMinutes", DEFAULT_ACTIVITY_MINUTES),

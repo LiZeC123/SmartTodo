@@ -1,6 +1,6 @@
 from flask import Blueprint, request
 
-from app import clock_coordinator, tomato_manager, tomato_record_manager
+from app import tomato_manager, tomato_record_manager
 from app.views.authority import authority_check
 from app.views.tool import get_xid_from_request
 
@@ -11,7 +11,7 @@ tomato_bp = Blueprint("tomato", __name__)
 @authority_check()
 def set_tomato_task(owner: str):
     iid = get_xid_from_request()
-    _, msg = clock_coordinator.start_tomato_task(iid, owner)
+    _, msg = tomato_manager.start_task(iid, owner)
     return msg
 
 

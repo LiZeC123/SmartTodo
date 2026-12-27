@@ -1,12 +1,12 @@
 import math
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from app.models.tomato import TomatoTaskRecord
+from app.models.clock import ClockRecord
 
 
-def calculate_metrics(records: Sequence[TomatoTaskRecord]) -> dict:
+def calculate_metrics(records: Sequence[ClockRecord]) -> dict:
     """
     基于番茄钟日志计算长期观测指标（含同比趋势）。
     输入 records 按时间递增排序，覆盖最近15天左右。
@@ -18,9 +18,10 @@ def calculate_metrics(records: Sequence[TomatoTaskRecord]) -> dict:
     # ---------- 1. 按日期聚合 ----------
     daily = defaultdict(lambda: {"count": 0, "seconds": 0.0})
     for r in records:
-        d = r.start_time.date()
+        d = datetime.fromtimestamp(r.scheduled_start_ms / 1000).date()
         daily[d]["count"] += 1
-        daily[d]["seconds"] += (r.finish_time - r.start_time).total_seconds()
+        end_ms = r.ended_at_ms if r.ended_at_ms is not None else r.scheduled_end_ms
+        daily[d]["seconds"] += max(0, end_ms - r.scheduled_start_ms) / 1000
 
     # 确定日期范围（连续补全缺失日期）
     all_dates = sorted(daily.keys())

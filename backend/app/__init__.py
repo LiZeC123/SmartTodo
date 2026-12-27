@@ -4,9 +4,10 @@ from sqlalchemy.orm import scoped_session, sessionmaker
 
 from app.models.base import Base
 from app.runtime import DB_URL
+from app.schema import ensure_clock_schema_ready
 from app.services.assistant import AssistantManager
 from app.services.checkin_manager import CheckinManager
-from app.services.clock_coordinator import ClockCoordinator
+from app.services.clock_service import ClockService
 from app.services.config_manager import ConfigManager
 from app.services.event_log_manager import EventManager
 from app.services.exercise_manager import ExerciseManager
@@ -32,9 +33,9 @@ config_manager = ConfigManager()
 event_manager = EventManager(db)
 item_manager = ItemManager(event_manager)
 op_interpreter = OpInterpreter(item_manager)
-tomato_manager = TomatoManager(item_manager)
-rhythm_manager = RhythmManager(db, event_manager)
-clock_coordinator = ClockCoordinator(tomato_manager, rhythm_manager)
+clock_service = ClockService(db, item_manager, event_manager)
+tomato_manager = TomatoManager(item_manager, clock_service)
+rhythm_manager = RhythmManager(db, event_manager, clock_service)
 tomato_record_manager = TomatoRecordManager(tomato_manager)
 checkin_manager = CheckinManager(config_manager, item_manager)
 weight_manager = WeightManager(event_manager)
@@ -66,6 +67,7 @@ def create_app():
 
     # 导入并注册蓝图
     from app.views.checkin import checkin_bp
+    from app.views.clock import clock_bp
     from app.views.exercise import exercise_bp
     from app.views.file import file_bp
     from app.views.item import item_bp
@@ -86,10 +88,13 @@ def create_app():
     app.register_blueprint(weight_bp)
     app.register_blueprint(llm_bp)
     app.register_blueprint(checkin_bp)
+    app.register_blueprint(clock_bp)
     app.register_blueprint(rhythm_bp)
     app.register_blueprint(exercise_bp)
 
-    # 初始化所有的表
+    # 时钟历史迁移只由操作者执行的一次性 SQL 完成；应用启动只拒绝旧结构
+    # 和不完整结构，不在这里复制、转换或建出容易误用的空时钟表。
+    ensure_clock_schema_ready(engine)
     Base.metadata.create_all(engine)
 
     # 启动定时任务
