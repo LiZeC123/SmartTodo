@@ -37,15 +37,6 @@ def finish_tomato_task(owner: str):
     return tomato_manager.finish_task(iid, owner)
 
 
-@tomato_bp.post("/api/tomato/addRecord")
-@authority_check()
-def add_record(owner: str):
-    f: dict = request.get_json()
-    name = f["name"]
-    start_time = f["startTime"]
-    return tomato_manager.add_tomato_record(name, start_time, owner)
-
-
 @tomato_bp.post("/api/summary/getReport")
 @authority_check()
 def get_summary_items(owner: str):

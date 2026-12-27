@@ -1,8 +1,11 @@
+from datetime import timedelta
+
 from app.models.item import Item, ItemType, TomatoType
 from app.services.event_log_manager import EventManager
 from app.services.item_manager import ItemManager
 from app.services.tomato_manager import TomatoManager, TomatoRecordManager
 from app.tests.services.make_db import make_new_db
+from app.tools.time import now
 
 db = make_new_db()
 event_manager = EventManager(db)
@@ -70,7 +73,15 @@ def test_start_twice():
 
 
 def test_add_tomato_record():
-    assert tomato_manager.add_tomato_record("测试手动添加任务", "10:00", owner=owner)
+    finished = now()
+    started = finished - timedelta(minutes=30)
+    record, message = tomato_manager.record_tomato_session(
+        owner, "测试手动添加任务", started, finished
+    )
+    assert message == ""
+    assert record is not None
+    assert record.title == "测试手动添加任务"
+    assert record.planned_seconds == 30 * 60
 
 
 def test_tomato_record_base():

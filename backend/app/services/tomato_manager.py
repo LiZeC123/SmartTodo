@@ -5,10 +5,9 @@ import sqlalchemy as sal
 
 from app.algo.tomato_record_stat import calculate_metrics
 from app.models.clock import ClockEndReason, ClockKind, ClockPhaseType, ClockRecord
-from app.models.item import Item, ItemType, TomatoType
 from app.services.clock_service import ClockService
 from app.services.item_manager import ItemManager
-from app.tools.time import get_hour_str_from, now, parse_time, today_begin
+from app.tools.time import get_hour_str_from, now, today_begin
 
 WorkTimeSecond = 25 * 60
 RestTimeSecond = 5 * 60
@@ -58,34 +57,43 @@ class TomatoManager:
     def get_tomato_state(self, owner: str) -> str:
         return self.clock_service.get_tomato_state(owner)
 
-    def add_tomato_record(self, name: str, start_time: str, owner: str) -> bool:
-        item = Item(name=name, item_type=ItemType.Single, tomato_type=TomatoType.Today, owner=owner)
-        item.used_tomato = 1
-        self.item_manager.create(item)
+    def record_tomato_session(
+        self, owner: str, title: str, started_at: datetime, ended_at: datetime
+    ) -> tuple[ClockRecord | None, str]:
+        """Record a completed historical tomato without creating a task or clock run."""
+        normalized_title = str(title or "").strip()
+        if not normalized_title:
+            return None, "记录标题不能为空"
+        if len(normalized_title) > 80:
+            return None, "记录标题不能超过80个字符"
+        if ended_at <= started_at:
+            return None, "结束时间必须晚于开始时间"
+        if ended_at > now():
+            return None, "结束时间不能晚于当前时间"
+        duration_seconds = (ended_at - started_at).total_seconds()
+        if duration_seconds > 24 * 60 * 60:
+            return None, "单次补录不能超过24小时"
 
-        started = parse_time(start_time)
-        finished = now()
-        started_ms = int(started.timestamp() * 1000)
-        finished_ms = max(started_ms, int(finished.timestamp() * 1000))
-        self.db.add(
-            ClockRecord(
-                clock_run_id=None,
-                owner=owner,
-                kind=ClockKind.Tomato,
-                item_id=item.id,
-                title=name,
-                sequence=1,
-                round_number=1,
-                phase_type=ClockPhaseType.Focus,
-                planned_seconds=int((finished_ms - started_ms) / 1000),
-                scheduled_start_ms=started_ms,
-                scheduled_end_ms=finished_ms,
-                ended_at_ms=finished_ms,
-                end_reason=ClockEndReason.Completed,
-            )
+        started_ms = int(started_at.timestamp() * 1000)
+        ended_ms = int(ended_at.timestamp() * 1000)
+        record = ClockRecord(
+            clock_run_id=None,
+            owner=owner,
+            kind=ClockKind.Tomato,
+            item_id=None,
+            title=normalized_title,
+            sequence=1,
+            round_number=1,
+            phase_type=ClockPhaseType.Focus,
+            planned_seconds=max(1, int(round(duration_seconds))),
+            scheduled_start_ms=started_ms,
+            scheduled_end_ms=ended_ms,
+            ended_at_ms=ended_ms,
+            end_reason=ClockEndReason.Completed,
         )
+        self.db.add(record)
         self.db.flush()
-        return True
+        return record, ""
 
     @staticmethod
     def _to_legacy(active: dict) -> dict:
@@ -120,6 +128,28 @@ class TomatoRecordManager:
             .order_by(ClockRecord.id.asc())
         )
         return self.db.execute(stmt).scalars().all()
+
+    def record_tomato_session(
+        self, owner: str, title: str, started_at: datetime, ended_at: datetime
+    ) -> tuple[dict | None, str]:
+        record, message = self.tomato_manager.record_tomato_session(
+            owner, title, started_at, ended_at
+        )
+        if record is None:
+            return None, message
+        return {
+            "id": record.id,
+            "title": record.title,
+            "startedAt": datetime.fromtimestamp(record.scheduled_start_ms / 1000).strftime(
+                "%Y-%m-%d %H:%M:%S"
+            ),
+            "endedAt": datetime.fromtimestamp(record.ended_at_ms / 1000).strftime(
+                "%Y-%m-%d %H:%M:%S"
+            )
+            if record.ended_at_ms is not None
+            else None,
+            "durationSeconds": record.planned_seconds,
+        }, ""
 
     def get_time_line_summary(self, owner: str):
         """获取今日番茄钟统计信息以及具体的时间轴"""

@@ -200,6 +200,39 @@ RecordExerciseTool = ChatCompletionFunctionToolParam(
     ),
 )
 
+RecordTomatoSessionTool = ChatCompletionFunctionToolParam(
+    type="function",
+    function=FunctionDefinition(
+        name="{}",
+        description=(
+            "补录一条已经完成的番茄/专注历史记录。只有用户明确要求记录过去的专注，"
+            "并且能够从用户话语和消息前的当前时间推断出标题、开始时间、结束时间时才调用；"
+            "时间或标题不明确时先询问用户，不能凭空补全。只写历史记录，不会开始/结束当前番茄钟，"
+            "也不会创建或修改待办事项。"
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "title": {
+                    "type": "string",
+                    "description": "根据用户描述归纳出的活动或任务标题，最多80个字符",
+                },
+                "started_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "补录的开始时刻，本地时间，格式为2006-01-02 15:04:05",
+                },
+                "ended_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "补录的结束时刻，本地时间，格式为2006-01-02 15:04:05",
+                },
+            },
+            "required": ["title", "started_at", "ended_at"],
+        },
+    ),
+)
+
 QueryExerciseTool = ChatCompletionFunctionToolParam(
     type="function",
     function=FunctionDefinition(
@@ -276,6 +309,14 @@ class AssistantTool:
 
     @staticmethod
     def _exercise_failure(message: str) -> str:
+        return json.dumps({"success": False, "message": message}, ensure_ascii=False)
+
+    @staticmethod
+    def _tomato_success(record: dict) -> str:
+        return json.dumps({"success": True, "record": record}, ensure_ascii=False)
+
+    @staticmethod
+    def _tomato_failure(message: str) -> str:
         return json.dumps({"success": False, "message": message}, ensure_ascii=False)
 
     @with_metadata(StartExerciseTool)
@@ -369,6 +410,26 @@ class AssistantTool:
         except Exception as e:
             logger.exception(e)
             return self._exercise_failure(str(e))
+
+    @with_metadata(RecordTomatoSessionTool)
+    def record_tomato_session(self, arg_json: str) -> str:
+        manager = self.assistant_manager.tomato_record_manager
+        try:
+            args = json.loads(arg_json)
+            title = args.get("title")
+            started_at = get_datetime_from_str(args.get("started_at", ""))
+            ended_at = get_datetime_from_str(args.get("ended_at", ""))
+            record, message = manager.record_tomato_session(
+                self.owner, title, started_at, ended_at
+            )
+            if record is None:
+                return self._tomato_failure(message)
+            manager.db.commit()
+            return self._tomato_success(record)
+        except Exception as exc:
+            manager.db.rollback()
+            logger.exception(exc)
+            return self._tomato_failure(str(exc))
 
     @staticmethod
     def _parse_optional_datetime(value):
