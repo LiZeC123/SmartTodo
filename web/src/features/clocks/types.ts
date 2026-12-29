@@ -1,9 +1,9 @@
-export type ClockKind = 'tomato' | 'rhythm'
+export type ClockKind = 'tomato' | 'rhythm' | 'exercise'
 export type ClockPhase = 'focus' | 'rest'
 
-export interface ActiveClock {
+export interface CountdownClock {
   id: number
-  kind: ClockKind
+  kind: 'tomato' | 'rhythm'
   title: string
   itemId: number | null
   phaseId: number
@@ -18,6 +18,25 @@ export interface ActiveClock {
   clockEndsAtMs: number
   remainingMs: number
   revision: number
+}
+
+export interface ExerciseClock {
+  id: number
+  kind: 'exercise'
+  mode: 'countup'
+  title: string
+  exerciseRecordId: number | null
+  startedAtMs: number
+  elapsedMs: number
+  revision: number
+}
+
+export type ActiveClock = CountdownClock | ExerciseClock
+
+export function isCountdownClock(
+  clock: ActiveClock | null | undefined
+): clock is CountdownClock {
+  return clock != null && clock.kind !== 'exercise'
 }
 
 export interface ClockSnapshot {

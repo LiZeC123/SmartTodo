@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { transitionSound } from './model'
-import type { ActiveClock } from './types'
+import { formatElapsedDuration, transitionSound } from './model'
+import type { CountdownClock, ExerciseClock } from './types'
 
-function clock(overrides: Partial<ActiveClock> = {}): ActiveClock {
+function clock(overrides: Partial<CountdownClock> = {}): CountdownClock {
   return {
     id: 1,
     kind: 'tomato',
@@ -42,5 +42,30 @@ describe('transitionSound', () => {
     expect(transitionSound(clock(), clock({ phaseId: 11, phase: 'rest' }), 1500)).toBeNull()
     expect(transitionSound(clock(), clock({ id: 9, phaseId: 12 }), 3000)).toBeNull()
     expect(transitionSound(clock(), null, 2000)).toBe('short')
+  })
+})
+
+describe('exercise count-up clock', () => {
+  const exercise: ExerciseClock = {
+    id: 1,
+    kind: 'exercise',
+    mode: 'countup',
+    title: '跑步',
+    exerciseRecordId: 7,
+    startedAtMs: 1000,
+    elapsedMs: 0,
+    revision: 1
+  }
+
+  it('formats elapsed time with hours and never rounds upward', () => {
+    expect(formatElapsedDuration(0)).toBe('00:00:00')
+    expect(formatElapsedDuration(3661.9)).toBe('01:01:01')
+    expect(formatElapsedDuration(90061)).toBe('25:01:01')
+  })
+
+  it('does not produce tomato/rhythm boundary sounds', () => {
+    expect(transitionSound(null, exercise, 5000)).toBeNull()
+    expect(transitionSound(exercise, null, 5000)).toBeNull()
+    expect(transitionSound(exercise, exercise, 5000)).toBeNull()
   })
 })

@@ -7,6 +7,7 @@ from app.models.base import Base
 class ClockKind:
     Tomato = "tomato"
     Rhythm = "rhythm"
+    Exercise = "exercise"
 
 
 class ClockPhaseType:
@@ -20,9 +21,11 @@ class ClockEndReason:
 
 
 class ClockRun(Base):
-    """一次完整的番茄钟或节律时钟运行。
+    """一次完整的番茄钟、节律时钟或运动计时运行。
 
     计划在创建时冻结，前端只负责表现时间，服务端根据计划阶段结算。
+    运动的计时是正向（countup）、没有计划阶段，因此它在快照里走单独分支，
+    也不会创建 ClockRecord。三种活动共用 owner 上的部分唯一索引互斥。
     """
 
     __tablename__ = "clock_run"
@@ -31,6 +34,9 @@ class ClockRun(Base):
     owner: Mapped[str] = mapped_column(String(15), nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     item_id: Mapped[int | None] = mapped_column(ForeignKey("item.id", ondelete="SET NULL"), nullable=True, default=None)
+    exercise_record_id: Mapped[int | None] = mapped_column(
+        ForeignKey("exercise_record.id", ondelete="SET NULL"), nullable=True, default=None
+    )
     title: Mapped[str] = mapped_column(Text, nullable=False)
     focus_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
     rest_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -43,9 +49,17 @@ class ClockRun(Base):
     updated_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
     __table_args__ = (
-        CheckConstraint("kind IN ('tomato', 'rhythm')", name="ck_clock_run_kind"),
-        CheckConstraint("focus_seconds > 0 AND rest_seconds > 0", name="ck_clock_run_durations"),
-        CheckConstraint("planned_rounds > 0", name="ck_clock_run_rounds"),
+        CheckConstraint("kind IN ('tomato', 'rhythm', 'exercise')", name="ck_clock_run_kind"),
+        CheckConstraint(
+            "(kind = 'exercise' AND focus_seconds = 0 AND rest_seconds = 0) "
+            "OR (kind IN ('tomato', 'rhythm') AND focus_seconds > 0 AND rest_seconds > 0)",
+            name="ck_clock_run_durations",
+        ),
+        CheckConstraint(
+            "(kind = 'exercise' AND planned_rounds = 1) "
+            "OR (kind IN ('tomato', 'rhythm') AND planned_rounds > 0)",
+            name="ck_clock_run_rounds",
+        ),
         CheckConstraint(
             "(ended_at_ms IS NULL AND end_reason IS NULL) OR "
             "(ended_at_ms IS NOT NULL AND end_reason IN ('completed', 'stopped'))",
@@ -59,6 +73,7 @@ class ClockRun(Base):
         ),
         Index("idx_clock_run_owner_started", "owner", "started_at_ms"),
         Index("idx_clock_run_owner_kind_ended", "owner", "kind", "ended_at_ms"),
+        UniqueConstraint("exercise_record_id", name="uq_clock_run_exercise_record"),
     )
 
 

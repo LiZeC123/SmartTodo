@@ -8,6 +8,7 @@ from flask.testing import FlaskClient
 import app.services.exercise_manager as exercise_module
 from app import db, engine, exercise_manager
 from app.models.base import Base
+from app.views.clock import clock_bp
 from app.views.exercise import exercise_bp
 
 
@@ -17,6 +18,7 @@ def exercise_app() -> Flask:
     flask_app = Flask(__name__)
     flask_app.config.update(TESTING=True, SECRET_KEY="exercise-api-test")
     flask_app.register_blueprint(exercise_bp)
+    flask_app.register_blueprint(clock_bp)
 
     @flask_app.teardown_appcontext
     def remove_session(exception=None):
@@ -67,6 +69,12 @@ def test_start_state_and_finish_flow(monkeypatch, client: FlaskClient):
     assert active["elapsedSeconds"] == 0
     assert payload["state"]["recentActivities"] == ["跑步 训练"]
 
+    current = client.get("/api/clocks/current").get_json()
+    assert current["active"]["kind"] == "exercise"
+    assert current["active"]["mode"] == "countup"
+    assert current["active"]["exerciseRecordId"] == active["id"]
+    assert current["active"]["title"] == "跑步 训练"
+
     response = client.post("/api/exercise/start", json={"activity": "游泳"})
     assert response.status_code == 409
     assert response.get_json()["success"] is False
@@ -83,6 +91,7 @@ def test_start_state_and_finish_flow(monkeypatch, client: FlaskClient):
     assert payload["success"] is True
     assert payload["state"]["active"] is None
     assert payload["state"]["recentActivities"] == ["跑步 训练"]
+    assert client.get("/api/clocks/current").get_json()["active"] is None
 
     response = client.get("/api/exercise/records")
     assert response.status_code == 200

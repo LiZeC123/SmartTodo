@@ -1,11 +1,15 @@
+from datetime import datetime, timedelta
+
 import pytest
 import sqlalchemy as sal
 from sqlalchemy.exc import IntegrityError
 
 from app.models.clock import ClockKind, ClockPhaseType, ClockRecord, ClockRun
+from app.models.exercise import ExerciseStatus
 from app.models.item import Item
 from app.services.clock_service import ClockService
 from app.services.event_log_manager import EventManager
+from app.services.exercise_manager import ExerciseManager
 from app.services.item_manager import ItemManager
 from app.tests.services.make_db import make_new_db
 
@@ -62,6 +66,83 @@ def test_delayed_settlement_uses_scheduled_times_and_counts_once():
     assert len(records) == 2
     assert records[0].ended_at_ms == START_MS + 25 * 60 * 1000
     assert records[1].ended_at_ms == START_MS + 55 * 60 * 1000
+
+
+def test_tomato_state_is_only_injected_while_tomato_is_active():
+    db, clock, items, service = make_service()
+    assert service.get_tomato_state(OWNER) == ""
+
+    item = make_item(items, 1)
+    service.start_tomato(OWNER, item.id)
+    assert "工作状态" in service.get_tomato_state(OWNER)
+
+    clock["now"] += 25 * 60 * 1000
+    assert "休息状态" in service.get_tomato_state(OWNER)
+    service.finish_tomato(OWNER)
+    assert service.get_tomato_state(OWNER) == ""
+
+
+def test_exercise_is_a_count_up_clock_and_mutually_exclusive(monkeypatch):
+    import app.services.exercise_manager as exercise_module
+
+    db, clock, items, service = make_service()
+    exercise = ExerciseManager(db, service)
+    current = {"value": datetime.fromtimestamp(START_MS / 1000)}
+    monkeypatch.setattr(exercise_module, "now", lambda: current["value"])
+
+    record, message = exercise.start_exercise("跑步", OWNER)
+    assert message == ""
+    assert record is not None
+
+    active = service.snapshot(OWNER)["active"]
+    assert active["kind"] == ClockKind.Exercise
+    assert active["mode"] == "countup"
+    assert active["exerciseRecordId"] == record.id
+    assert active["elapsedMs"] == 0
+
+    current["value"] += timedelta(seconds=65)
+    clock["now"] += 65 * 1000
+    assert service.snapshot(OWNER)["active"]["elapsedMs"] == 65 * 1000
+    assert db.scalar(
+        sal.select(sal.func.count(ClockRecord.id)).where(ClockRecord.clock_run_id == active["id"])
+    ) == 0
+
+    snapshot, message = service.start_tomato(OWNER, 1)
+    assert snapshot is None and "运动" in message
+    snapshot, message = service.start_rhythm(OWNER, "冲突")
+    assert snapshot is None and "运动" in message
+    assert exercise.start_exercise("游泳", OWNER)[0] is None
+
+    record, message = exercise.finish_exercise(OWNER, record_id=record.id)
+    assert message == ""
+    assert record is not None and record.status == ExerciseStatus.Completed
+    assert service.snapshot(OWNER)["active"] is None
+    assert service.get_tomato_state(OWNER) == ""
+
+    # 运动结束后番茄钟可以正常启动。
+    item = make_item(items, 1)
+    snapshot, message = service.start_tomato(OWNER, item.id)
+    assert message == ""
+    assert snapshot is not None and snapshot["active"]["kind"] == ClockKind.Tomato
+
+
+def test_exercise_cannot_start_while_another_clock_is_active(monkeypatch):
+    import app.services.exercise_manager as exercise_module
+
+    db, clock, items, service = make_service()
+    exercise = ExerciseManager(db, service)
+    monkeypatch.setattr(exercise_module, "now", lambda: datetime.fromtimestamp(START_MS / 1000))
+
+    item = make_item(items, 1)
+    service.start_tomato(OWNER, item.id)
+    record, message = exercise.start_exercise("跑步", OWNER)
+    assert record is None and "番茄钟" in message
+    service.finish_tomato(OWNER)
+
+    snapshot, message = service.start_rhythm(OWNER, "读论文", 1, 1, 1)
+    assert message == "" and snapshot is not None
+    record, message = exercise.start_exercise("跑步", OWNER)
+    assert record is None and "节律" in message
 
 
 def test_plan_is_frozen_and_quota_change_only_affects_next_run():

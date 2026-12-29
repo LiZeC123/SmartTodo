@@ -3,20 +3,29 @@ import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
 import { useClockRuntime } from '@/features/clocks/runtime'
+import { isCountdownClock } from '@/features/clocks/types'
 
 const runtime = useClockRuntime()
 const dialog = ref<'cancel' | 'stop' | null>(null)
 const reason = ref('')
 
 const clock = runtime.active
+const countdown = computed(() => (isCountdownClock(clock.value) ? clock.value : null))
+const exercise = computed(() => (clock.value?.kind === 'exercise' ? clock.value : null))
 const kindLabel = computed(() => {
-  if (!clock.value) return ''
-  if (clock.value.kind === 'tomato') {
-    return clock.value.phase === 'focus' ? '番茄专注' : '番茄休息'
+  const current = clock.value
+  if (!current) return ''
+  if (current.kind === 'exercise') return '运动计时'
+  if (current.kind === 'tomato') {
+    return current.phase === 'focus' ? '番茄专注' : '番茄休息'
   }
-  return clock.value.phase === 'focus' ? '节律活动' : '节律休息'
+  return current.phase === 'focus' ? '节律活动' : '节律休息'
 })
-const target = computed(() => (clock.value?.kind === 'rhythm' ? '/rhythm' : '/tomato'))
+const target = computed(() => {
+  const current = clock.value
+  if (current?.kind === 'exercise') return '/exercise'
+  return current?.kind === 'rhythm' ? '/rhythm' : '/tomato'
+})
 
 function openDialog(next: 'cancel' | 'stop'): void {
   runtime.clearError()
@@ -30,6 +39,11 @@ function closeDialog(): void {
 
 async function finishTomato(): Promise<void> {
   const result = await runtime.finishTomato()
+  if (result.success) runtime.clearError()
+}
+
+async function finishExercise(): Promise<void> {
+  const result = await runtime.finishExercise()
   if (result.success) runtime.clearError()
 }
 
@@ -49,16 +63,24 @@ async function confirmAction(): Promise<void> {
   <aside v-if="clock" class="clock-dock" aria-label="当前项目时钟">
     <div class="clock-dock__topline">
       <span class="clock-dock__kind">{{ kindLabel }}</span>
-      <span class="clock-dock__round">第 {{ clock.round }} / {{ clock.totalRounds }} 轮</span>
+      <span v-if="countdown" class="clock-dock__round">
+        第 {{ countdown.round }} / {{ countdown.totalRounds }} 轮
+      </span>
     </div>
     <div class="clock-dock__main">
-      <span class="clock-dock__time">{{ runtime.formattedRemaining.value }}</span>
+      <span class="clock-dock__time">
+        {{ exercise ? runtime.formattedElapsed.value : runtime.formattedRemaining.value }}
+      </span>
       <div class="clock-dock__summary">
         <strong>{{ clock.title }}</strong>
-        <span>{{ clock.phase === 'focus' ? '保持当前节奏' : '稍作休息' }}</span>
+        <span v-if="countdown">
+          {{ countdown.phase === 'focus' ? '保持当前节奏' : '稍作休息' }}
+        </span>
+        <span v-else>已运动</span>
       </div>
     </div>
     <div
+      v-if="countdown"
       class="clock-dock__progress"
       role="progressbar"
       aria-label="本阶段进度"
@@ -73,7 +95,7 @@ async function confirmAction(): Promise<void> {
     </p>
     <div class="clock-dock__actions">
       <UiButton
-        v-if="clock.kind === 'tomato'"
+        v-if="countdown?.kind === 'tomato'"
         size="small"
         variant="primary"
         :disabled="runtime.action.value !== null"
@@ -82,7 +104,7 @@ async function confirmAction(): Promise<void> {
         {{ runtime.action.value === 'finish-tomato' ? '正在结束…' : '完成本轮' }}
       </UiButton>
       <UiButton
-        v-if="clock.kind === 'tomato'"
+        v-if="countdown?.kind === 'tomato'"
         size="small"
         variant="ghost"
         :disabled="runtime.action.value !== null"
@@ -91,13 +113,22 @@ async function confirmAction(): Promise<void> {
         取消
       </UiButton>
       <UiButton
-        v-if="clock.kind === 'rhythm'"
+        v-if="countdown?.kind === 'rhythm'"
         size="small"
         variant="ghost"
         :disabled="runtime.action.value !== null"
         @click="openDialog('stop')"
       >
         结束本次
+      </UiButton>
+      <UiButton
+        v-if="exercise"
+        size="small"
+        variant="primary"
+        :disabled="runtime.action.value !== null"
+        @click="finishExercise"
+      >
+        {{ runtime.action.value === 'finish-exercise' ? '正在结束…' : '结束运动' }}
       </UiButton>
       <RouterLink :to="target" class="clock-dock__link">查看详情</RouterLink>
     </div>

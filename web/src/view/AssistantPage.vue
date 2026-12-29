@@ -116,6 +116,7 @@ const COMMANDS = [
   { command: '/role_list', description: '显示所有角色信息', needsSpace: false },
 
   { command: '/debug_compress', description: '触发自动压缩指令', needsSpace: false },
+  { command: '/debug_weather', description: '拉取高德天气数据验证配置（不写入事件日志/对话）', needsSpace: false },
 ]
 
 // ---------- 响应式数据 ----------

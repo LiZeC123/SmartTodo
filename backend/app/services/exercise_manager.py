@@ -3,8 +3,10 @@ from datetime import datetime, timedelta
 import sqlalchemy as sal
 from sqlalchemy.exc import IntegrityError
 
+from app.models.clock import ClockKind
 from app.models.exercise import ExerciseRecord, ExerciseStatus
-from app.tools.time import get_str_from_datetime, now, today_begin
+from app.services.clock_service import ClockService
+from app.tools.time import format_timedelta, get_str_from_datetime, now, today_begin
 
 MAX_ACTIVITY_LENGTH = 80
 MAX_QUERY_DAYS = 365
@@ -15,8 +17,9 @@ MAX_RECORD_PAGE_SIZE = 50
 
 
 class ExerciseManager:
-    def __init__(self, db):
+    def __init__(self, db, clock_service: ClockService | None = None):
         self.db = db
+        self.clock_service = clock_service or ClockService(db)
 
     def start_exercise(self, activity: str, owner: str) -> tuple[ExerciseRecord | None, str]:
         try:
@@ -28,20 +31,37 @@ class ExerciseManager:
         if active is not None:
             return None, f"启动失败: 已有进行中的运动[{active.activity}]"
 
+        # 运动也是一种账户级活动时钟。开始前先结算并检查其他活动时钟；
+        # 真正并发下的互斥由 clock_run 的 owner 唯一索引兜底。
+        snapshot = self.clock_service.snapshot(owner)
+        active_clock = snapshot["active"]
+        if active_clock is not None:
+            return None, self._clock_conflict_message(active_clock)
+
+        current_time = now()
         record = ExerciseRecord(
             owner=owner,
             activity=normalized_activity,
-            start_time=now(),
+            start_time=current_time,
             status=ExerciseStatus.Active,
         )
         try:
             with self.db.begin_nested():
                 self.db.add(record)
                 self.db.flush()
+                self.clock_service.create_exercise_run(
+                    owner,
+                    normalized_activity,
+                    record.id,
+                    int(current_time.timestamp() * 1000),
+                )
         except IntegrityError:
             active = self.get_active(owner)
             if active is not None:
                 return None, f"启动失败: 已有进行中的运动[{active.activity}]"
+            active_clock = self.clock_service.snapshot(owner)["active"]
+            if active_clock is not None:
+                return None, self._clock_conflict_message(active_clock)
             return None, "启动失败: 无法保存运动记录，请稍后重试"
         return record, ""
 
@@ -84,6 +104,11 @@ class ExerciseManager:
         record.duration_seconds = int((end_time - record.start_time).total_seconds())
         record.status = ExerciseStatus.Completed
         self.db.flush()
+        self.clock_service.finish_exercise_clock(
+            owner,
+            record.id,
+            int(end_time.timestamp() * 1000),
+        )
         return record, ""
 
     def correct_exercise(
@@ -209,13 +234,16 @@ class ExerciseManager:
         )
         records = self.db.execute(stmt).scalars().all()
         active = self.get_active(owner)
+        active_data = self.to_dict(active) if active is not None else None
+        if active_data is not None and active is not None:
+            active_data["elapsedSeconds"] = max(0, int((current_time - active.start_time).total_seconds()))
         return {
             "days": days,
             "from": get_str_from_datetime(start_time),
             "to": get_str_from_datetime(current_time),
             "totalCount": len(records),
             "totalDurationSeconds": sum(r.duration_seconds or 0 for r in records),
-            "active": self.to_dict(active) if active is not None else None,
+            "active": active_data,
             "records": [self.to_dict(record) for record in records[:MAX_QUERY_RECORDS]],
         }, ""
 
@@ -236,6 +264,17 @@ class ExerciseManager:
             "active": active_data,
             "recentActivities": self.get_recent_activities(owner),
         }
+
+    def get_state_text(self, owner: str) -> str:
+        active = self.get_active(owner)
+        if active is None:
+            return ""
+        elapsed = max(0, int((now() - active.start_time).total_seconds()))
+        return (
+            f"进行中，运动类型[{active.activity}]，"
+            f"开始于{get_str_from_datetime(active.start_time)}，"
+            f"已运动{format_timedelta(timedelta(seconds=elapsed))}"
+        )
 
     def get_recent_activities(self, owner: str, limit: int = RECENT_ACTIVITY_LIMIT) -> list[str]:
         limit = max(1, min(limit, RECENT_ACTIVITY_LIMIT))
@@ -311,6 +350,14 @@ class ExerciseManager:
         if active is None:
             return None, "当前没有进行中的运动记录"
         return active, ""
+
+    @staticmethod
+    def _clock_conflict_message(active: dict) -> str:
+        if active["kind"] == ClockKind.Exercise:
+            return f"启动失败: 已有进行中的运动[{active['title']}]"
+        if active["kind"] == ClockKind.Tomato:
+            return "启动失败: 当前存在进行中的番茄钟"
+        return "启动失败: 当前存在进行中的节律时钟"
 
     @staticmethod
     def to_dict(record: ExerciseRecord) -> dict:

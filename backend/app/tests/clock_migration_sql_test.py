@@ -13,6 +13,9 @@ from app.services.clock_service import ClockService
 MIGRATION_SQL = (
     Path(__file__).resolve().parents[2] / "migrations" / "20261227_clock_runtime.sql"
 ).read_text(encoding="utf-8")
+EXERCISE_MIGRATION_SQL = (
+    Path(__file__).resolve().parents[2] / "migrations" / "20261229_exercise_clock.sql"
+).read_text(encoding="utf-8")
 
 
 def make_legacy_database(path: str, active: bool = False) -> None:
@@ -102,6 +105,15 @@ def test_sql_imports_all_history_and_removes_legacy_tables(tmp_path):
     connection.executescript(MIGRATION_SQL)
     connection.close()
 
+    # Later tables (notably exercise_record) are normally created by
+    # create_all; create them before applying the exercise-clock migration.
+    Base.metadata.create_all(engine)
+    with pytest.raises(RuntimeError, match="旧版时钟表结构"):
+        ensure_clock_schema_ready(engine)
+    connection = sqlite3.connect(path)
+    connection.executescript(EXERCISE_MIGRATION_SQL)
+    connection.close()
+
     ensure_clock_schema_ready(engine)
     Base.metadata.create_all(engine)
     with engine.connect() as connection:
@@ -146,4 +158,27 @@ def test_sql_refuses_to_run_with_an_active_legacy_clock(tmp_path):
     }
     assert "clock_run" not in tables and "clock_record" not in tables
     assert "tomato_task_record" in tables
+    connection.close()
+
+
+def test_exercise_clock_migration_refuses_active_exercise(tmp_path):
+    path = str(tmp_path / "active-exercise.db")
+    make_legacy_database(path)
+    engine = create_engine(f"sqlite:///{path}", future=True)
+    connection = sqlite3.connect(path)
+    connection.executescript(MIGRATION_SQL)
+    connection.close()
+    Base.metadata.create_all(engine)
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "INSERT INTO exercise_record "
+        "(owner, activity, start_time, end_time, duration_seconds, note, status) "
+        "VALUES ('user', '跑步', '2026-12-29 08:00:00', NULL, NULL, '', 'active')"
+    )
+    connection.commit()
+    with pytest.raises(sqlite3.IntegrityError, match="stop active exercises"):
+        connection.executescript(EXERCISE_MIGRATION_SQL)
+    connection.rollback()
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(clock_run)")}
+    assert "exercise_record_id" not in columns
     connection.close()

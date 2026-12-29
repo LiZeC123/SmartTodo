@@ -309,10 +309,15 @@ class AssistantManager:
         # 当前番茄钟状态
         start = self.history_manager.get_last_assistant_mode_time(status)
         state = self.tomato_record_manager.get_tomato_state(owner=owner)
-        content = f"番茄钟状态: {state}\n"
+        # 与节律时钟一致：只有番茄钟处于工作或休息状态时才注入。
+        # 未启用番茄钟时完全不出现这一行。
+        content = f"番茄钟状态: {state}\n" if state else ""
         rhythm_state = self.rhythm_manager.get_state_text(owner)
         if rhythm_state:
             content += f"节律时钟状态: {rhythm_state}\n"
+        exercise_state = self.exercise_manager.get_state_text(owner)
+        if exercise_state:
+            content += f"运动状态: {exercise_state}\n"
 
         # 事件信息, 可能没有事件
         # 如果已经跨越了1天时间, 则昨天产生的信息不再继续追加到当前会话中

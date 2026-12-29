@@ -184,9 +184,11 @@ import type {
   ExerciseRecordsPage,
   ExerciseState
 } from '@/components/exercise/types'
+import { useClockRuntime } from '@/features/clocks/runtime'
 
 const PAGE_SIZE = 20
 const POLL_INTERVAL = 30_000
+const clockRuntime = useClockRuntime()
 
 const loading = ref(true)
 const starting = ref(false)
@@ -327,6 +329,7 @@ async function startActivity(name: string, clearDraft: boolean): Promise<void> {
 
     syncError.value = ''
     applyState(response.data.state)
+    void clockRuntime.sync(false)
     if (clearDraft) activityDraft.value = ''
   } catch (err) {
     if (version !== stateVersion) return
@@ -367,6 +370,7 @@ async function finishActive(): Promise<void> {
 
     syncError.value = ''
     applyState(response.data.state)
+    void clockRuntime.sync(false)
     await loadRecords(true)
   } catch (err) {
     if (version !== stateVersion) return

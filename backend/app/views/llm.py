@@ -3,7 +3,7 @@ from collections.abc import Iterator
 
 from flask import Blueprint, Response, request
 
-from app import assistant_manager, db
+from app import assistant_manager, db, weather_manager
 from app.models.assistant import parse_assistant_mode
 from app.tools.log import logger
 from app.views.authority import authority_check
@@ -18,7 +18,10 @@ def assistant_chat_stream(owner: str):
     prompt: str = f.get("prompt", "")
 
     g: Iterator[str]
-    if prompt == "/info":
+    if prompt.strip() == "/debug_weather":
+        # 只调试天气拉取：不写 event_log，也不写 assistant_history。
+        g = iter([weather_manager.debug_weather(owner)])
+    elif prompt == "/info":
         # display user inject prompt
         g = assistant_manager.dump_user_prompt(owner)
     elif prompt == "/re":

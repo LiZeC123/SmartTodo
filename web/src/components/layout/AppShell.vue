@@ -8,13 +8,14 @@ const hasActiveClock = computed(() => runtime.active.value !== null)
 
 const navigation = [
   { label: '待办', to: '/todo', section: 'todo' },
+  { label: '私人助理', to: '/assistant', section: 'assistant' },
   { label: '番茄钟', to: '/tomato', section: 'tomato' },
   { label: '节律', to: '/rhythm', section: 'rhythm' },
   { label: '运动', to: '/exercise', section: 'exercise' },
-  { label: '私人助理', to: '/assistant', section: 'assistant' },
   { label: '打卡', to: '/checkin', section: 'checkin' },
   { label: '体重', to: '/weight/record', section: 'weight' },
-  { label: '数据', to: '/summary/today', section: 'summary' }
+  { label: '数据', to: '/summary/today', section: 'summary' },
+  { label: '设置', to: '/settings', section: 'settings' }
 ]
 </script>
 

@@ -93,4 +93,5 @@ def test_tomato_record_base():
     item_manager.create(item_b)
     assert record_manager.get_time_line_summary(owner)
     assert record_manager.get_long_term_stat(owner)
-    assert record_manager.get_tomato_state(owner)
+    # 没有活动番茄钟时不注入任何番茄钟状态文本。
+    assert record_manager.get_tomato_state(owner) == ""

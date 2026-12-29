@@ -14,6 +14,7 @@ const ExercisePage = () => import('@/view/ExercisePage.vue')
 const WeightPlanPage = () => import('@/view/WeightPlanPage.vue')
 const TodaySummaryPage = () => import('@/view/TodaySummaryPage.vue')
 const LongSummaryPage = () => import('@/view/LongSummaryPage.vue')
+const SettingsPage = () => import('@/view/SettingsPage.vue')
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -32,7 +33,8 @@ const router = createRouter({
     { path: '/weight/plan', component: WeightPlanPage, meta: { section: 'weight' } },
     { path: '/weight/record', component: WeightRecordPage, meta: { section: 'weight' } },
     { path: '/rhythm', component: RhythmClockPage, meta: { section: 'rhythm' } },
-    { path: '/exercise', component: ExercisePage, meta: { section: 'exercise' } }
+    { path: '/exercise', component: ExercisePage, meta: { section: 'exercise' } },
+    { path: '/settings', component: SettingsPage, meta: { section: 'settings' } }
   ]
 })
 

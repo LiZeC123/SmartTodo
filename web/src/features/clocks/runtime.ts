@@ -1,13 +1,14 @@
 import { computed, ref, shallowRef } from 'vue'
 import * as api from './api'
-import { transitionSound } from './model'
+import { formatElapsedDuration, transitionSound } from './model'
 import { playClockSound, prepareClockAudio } from './sound'
 import { ClockTabCoordinator } from './tabCoordinator'
-import type {
-  ActiveClock,
-  ClockCommandResponse,
-  ClockSnapshot,
-  RhythmStartPayload
+import {
+  isCountdownClock,
+  type ActiveClock,
+  type ClockCommandResponse,
+  type ClockSnapshot,
+  type RhythmStartPayload
 } from './types'
 
 const snapshot = shallowRef<ClockSnapshot>({ serverNowMs: Date.now(), active: null })
@@ -30,13 +31,22 @@ let runtimeEnabled = false
 const active = computed(() => snapshot.value.active)
 const remainingMs = computed(() => {
   const clock = active.value
-  return clock ? Math.max(0, clock.phaseEndsAtMs - displayNowMs.value) : 0
+  return isCountdownClock(clock) ? Math.max(0, clock.phaseEndsAtMs - displayNowMs.value) : 0
 })
 const displaySeconds = computed(() => Math.ceil(remainingMs.value / 1000))
 const formattedRemaining = computed(() => formatClockDuration(displaySeconds.value))
+const elapsedMs = computed(() => {
+  const clock = active.value
+  return clock && clock.kind === 'exercise'
+    ? Math.max(0, displayNowMs.value - clock.startedAtMs)
+    : 0
+})
+const formattedElapsed = computed(() =>
+  formatElapsedDuration(Math.floor(elapsedMs.value / 1000))
+)
 const progress = computed(() => {
   const clock = active.value
-  if (!clock || clock.phaseSeconds <= 0) return 0
+  if (!isCountdownClock(clock) || clock.phaseSeconds <= 0) return 0
   return Math.min(1, Math.max(0, 1 - remainingMs.value / (clock.phaseSeconds * 1000)))
 })
 
@@ -98,7 +108,12 @@ function tick(): void {
   updateDisplayNow()
   const clock = active.value
   const nowPerf = performance.now()
-  if (clock && remainingMs.value <= 0 && !syncing.value && nowPerf - lastSyncAttempt > 500) {
+  if (
+    isCountdownClock(clock) &&
+    remainingMs.value <= 0 &&
+    !syncing.value &&
+    nowPerf - lastSyncAttempt > 500
+  ) {
     lastSyncAttempt = nowPerf
     void syncClock(true)
     return
@@ -207,6 +222,27 @@ export function stopRhythmClock(): Promise<ClockCommandResponse> {
   return runCommand('stop-rhythm', () => api.stopRhythmClock(clock.id))
 }
 
+export async function finishExerciseClock(): Promise<ClockCommandResponse> {
+  const clock = active.value
+  if (!clock || clock.kind !== 'exercise' || clock.exerciseRecordId === null) {
+    return failedCommand()
+  }
+  action.value = 'finish-exercise'
+  error.value = ''
+  try {
+    await api.finishExerciseRecord(clock.exerciseRecordId)
+    applySnapshot(await api.fetchClockSnapshot(), false)
+    coordinator?.notifyStateChanged()
+    return { success: true, message: '', snapshot: snapshot.value }
+  } catch (cause) {
+    const message = api.getClockErrorMessage(cause)
+    error.value = message
+    return { success: false, message, snapshot: snapshot.value }
+  } finally {
+    action.value = null
+  }
+}
+
 function failedCommand(): ClockCommandResponse {
   return { success: false, message: '当前没有进行中的时钟', snapshot: snapshot.value }
 }
@@ -223,6 +259,8 @@ export function useClockRuntime() {
     remainingMs,
     displaySeconds,
     formattedRemaining,
+    elapsedMs,
+    formattedElapsed,
     progress,
     syncing,
     action,
@@ -235,6 +273,7 @@ export function useClockRuntime() {
     cancelTomato: cancelTomatoClock,
     startRhythm: startRhythmClock,
     stopRhythm: stopRhythmClock,
+    finishExercise: finishExerciseClock,
     clearError: clearClockError
   }
 }

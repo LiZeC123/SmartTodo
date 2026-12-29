@@ -45,8 +45,10 @@ def test_exercise_tools_support_the_full_record_lifecycle(monkeypatch):
     active_id = started["record"]["id"]
     assert started["record"]["status"] == "active"
 
+    clock["now"] = START + timedelta(minutes=5)
     active_state = _load(tool.query_exercise(""))
     assert active_state["result"]["active"]["id"] == active_id
+    assert active_state["result"]["active"]["elapsedSeconds"] == 5 * 60
 
     conflict = _load(tool.start_exercise(json.dumps({"activity": "游泳"})))
     assert conflict["success"] is False

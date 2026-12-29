@@ -16,6 +16,7 @@ from app.services.item_manager import ItemManager
 from app.services.rhythm_manager import RhythmManager
 from app.services.task_manager import TaskManager
 from app.services.tomato_manager import TomatoManager, TomatoRecordManager
+from app.services.weather_manager import WeatherManager
 from app.services.weight_manager import WeightManager
 from app.tools.gen import get_or_create_secret_key
 
@@ -39,7 +40,8 @@ rhythm_manager = RhythmManager(db, event_manager, clock_service)
 tomato_record_manager = TomatoRecordManager(tomato_manager)
 checkin_manager = CheckinManager(config_manager, item_manager)
 weight_manager = WeightManager(event_manager)
-exercise_manager = ExerciseManager(db)
+weather_manager = WeatherManager(db, event_manager)
+exercise_manager = ExerciseManager(db, clock_service)
 
 assistant_manager = AssistantManager(
     config_manager,
@@ -56,6 +58,8 @@ task_manager.add_daily_task("重置可重复任务", item_manager.reset_daily_ta
 task_manager.add_daily_task("重置未完成的今日任务", item_manager.reset_today_task, "01:20")
 task_manager.add_daily_task("重置已完成的周期性任务", item_manager.renew_sp_task, "01:30")
 task_manager.add_daily_task("计算打卡相关统计数据", checkin_manager.update_all_checkin_state, "01:40")
+# 只写一次天气事件日志；不缓存、不补跑，失败只记日志
+task_manager.add_daily_task("写入每日天气事件", weather_manager.write_daily_weather, "08:00")
 # 注意以下任务可能需要执行较长时间, 需要确保间隔时间充足
 task_manager.add_daily_task("个人助理记忆压缩与流言扩散", assistant_manager.auto_update_memory, "02:30")
 
@@ -76,6 +80,7 @@ def create_app():
     from app.views.meta import meta_bp
     from app.views.note import note_bp
     from app.views.rhythm import rhythm_bp
+    from app.views.settings import settings_bp
     from app.views.tomato import tomato_bp
     from app.views.weight import weight_bp
 
@@ -91,6 +96,7 @@ def create_app():
     app.register_blueprint(clock_bp)
     app.register_blueprint(rhythm_bp)
     app.register_blueprint(exercise_bp)
+    app.register_blueprint(settings_bp)
 
     # 时钟历史迁移只由操作者执行的一次性 SQL 完成；应用启动只拒绝旧结构
     # 和不完整结构，不在这里复制、转换或建出容易误用的空时钟表。

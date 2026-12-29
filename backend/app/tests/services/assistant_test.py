@@ -356,3 +356,40 @@ def test_rumor_and_memory():
     am = assistant_manager
     _consume(am.rumor_propagation(owner))
     am.auto_update_memory()
+
+
+def test_weather_event_is_injected_and_idle_tomato_is_not():
+    injection_owner = "weather-injection"
+    status = assistant_manager.history_manager.query_or_init_status(injection_owner)
+    event_manager.add_event_log(injection_owner, "今日天气（高德，北京市，12月29日）：晴")
+    content = assistant_manager.make_user_inject_content(status, injection_owner)
+    assert "今日天气（高德，北京市，12月29日）：晴" in content
+    assert "番茄钟状态" not in content
+
+    record, message = assistant_manager.exercise_manager.start_exercise("跑步", injection_owner)
+    assert record is not None and message == ""
+    content = assistant_manager.make_user_inject_content(status, injection_owner)
+    assert "运动状态: 进行中，运动类型[跑步]" in content
+    assistant_manager.exercise_manager.finish_exercise(injection_owner)
+    assert "运动状态" not in assistant_manager.make_user_inject_content(status, injection_owner)
+
+
+def test_dump_tool_shows_query_exercise_call_and_result():
+    dump_owner = "dump-tool-query-exercise"
+    assistant_manager.history_manager.query_or_init_status(dump_owner)
+    call = {
+        "id": "call_query_exercise_test",
+        "type": "function",
+        "function": {"name": "query_exercise", "arguments": '{"days": 1}'},
+    }
+    assistant_manager.history_manager.add_assistant_answer(
+        "", dump_owner, tool_call_list_json=json.dumps([call])
+    )
+    assistant_manager.history_manager.add_tool_call_msg(
+        call["id"], '{"success": true, "result": {"active": null}}', owner=dump_owner
+    )
+
+    output = "\n".join(assistant_manager.dump_tool(dump_owner))
+
+    assert "调用: query_exercise" in output
+    assert "返回: {\"success\": true" in output

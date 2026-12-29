@@ -37,6 +37,10 @@ export async function stopRhythmClock(clockId: number): Promise<ClockCommandResp
   return response.data
 }
 
+export async function finishExerciseRecord(recordId: number): Promise<void> {
+  await axios.post(`/exercise/records/${recordId}/finish`)
+}
+
 export function getClockErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ message?: string }>(error)) {
     return error.response?.data?.message || '请求失败，请稍后重试'

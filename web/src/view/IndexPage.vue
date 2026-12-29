@@ -36,7 +36,8 @@ const groups: { title: string; items: NavItem[] }[] = [
     items: [
       { title: '今日数据', to: '/summary/today' },
       { title: '长期数据', to: '/summary/longterm' },
-      { title: '系统日志', to: '/log' }
+      { title: '系统日志', to: '/log' },
+      { title: '设置', to: '/settings' }
     ]
   }
 ]

@@ -16,6 +16,7 @@ import sqlalchemy as sal
 from sqlalchemy.exc import IntegrityError
 
 from app.models.clock import ClockEndReason, ClockKind, ClockPhaseType, ClockRecord, ClockRun
+from app.models.exercise import ExerciseRecord, ExerciseStatus
 from app.models.item import Item
 from app.services.event_log_manager import EventManager
 from app.services.item_manager import ItemManager
@@ -83,6 +84,25 @@ class ClockService:
         if run is None:
             return result
 
+        # 运动是正向计时（countup）：没有预先计划的阶段，也没有终点。
+        # 其开始时间就是 ExerciseRecord.start_time，由服务端统一换算已运动时长。
+        if run.kind == ClockKind.Exercise:
+            if not self._exercise_clock_still_active(run, owner):
+                self._end_run(run, now_ms, ClockEndReason.Completed)
+                self.db.expire_all()
+                return result
+            result["active"] = {
+                "id": run.id,
+                "kind": ClockKind.Exercise,
+                "mode": "countup",
+                "title": run.title,
+                "exerciseRecordId": run.exercise_record_id,
+                "startedAtMs": run.started_at_ms,
+                "elapsedMs": max(0, now_ms - run.started_at_ms),
+                "revision": run.revision,
+            }
+            return result
+
         record = self._current_record(run.id, now_ms)
         if record is None:
             # A defensively settled run without a current phase must not keep
@@ -113,6 +133,16 @@ class ClockService:
         }
         return result
 
+    def _exercise_clock_still_active(self, run: ClockRun, owner: str) -> bool:
+        if run.kind != ClockKind.Exercise or run.exercise_record_id is None:
+            return False
+        record = self.db.get(ExerciseRecord, run.exercise_record_id)
+        return (
+            record is not None
+            and record.owner == owner
+            and record.status == ExerciseStatus.Active
+        )
+
     def _current_record(self, run_id: int, now_ms: int) -> ClockRecord | None:
         stmt = (
             sal.select(ClockRecord)
@@ -137,6 +167,13 @@ class ClockService:
         now_ms = self.time_ms() if at_ms is None else at_ms
         run = self._active_run(owner)
         if run is None:
+            return
+
+        # 运动计时不按阶段结算，只做业务记录一致性兜底，绝不自动结束。
+        if run.kind == ClockKind.Exercise:
+            if not self._exercise_clock_still_active(run, owner):
+                self._end_run(run, now_ms, ClockEndReason.Completed)
+                self.db.expire_all()
             return
 
         phases = self._records(run.id)
@@ -251,6 +288,8 @@ class ClockService:
         if current is not None:
             if current.kind == ClockKind.Rhythm:
                 return None, "启动失败: 当前存在进行中的节律时钟"
+            if current.kind == ClockKind.Exercise:
+                return None, "启动失败: 当前存在进行中的运动"
             return None, "启动失败: 当前存在正在执行的番茄钟"
 
         item = self.db.scalar(sal.select(Item).where(Item.id == item_id, Item.owner == owner))
@@ -305,6 +344,8 @@ class ClockService:
         if current is not None:
             if current.kind == ClockKind.Tomato:
                 return None, "启动失败: 当前存在进行中的番茄钟"
+            if current.kind == ClockKind.Exercise:
+                return None, "启动失败: 当前存在进行中的运动"
             return None, "启动失败: 当前存在进行中的节律时钟"
 
         try:
@@ -329,9 +370,49 @@ class ClockService:
         current = self._active_run(owner)
         if current is not None and current.kind == ClockKind.Rhythm:
             return "启动失败: 当前存在进行中的节律时钟"
+        if current is not None and current.kind == ClockKind.Exercise:
+            return "启动失败: 当前存在进行中的运动"
         if current is not None:
             return "启动失败: 当前存在正在执行的番茄钟"
         return "启动失败: 时钟状态已变化，请重试"
+
+    def create_exercise_run(
+        self,
+        owner: str,
+        title: str,
+        exercise_record_id: int,
+        started_at_ms: int,
+    ) -> ClockRun:
+        """Create the count-up clock row after ExerciseManager has checked conflicts.
+
+        The database's per-owner active-clock unique index is still the final
+        arbiter.  The caller must let IntegrityError propagate so its enclosing
+        savepoint rolls back the newly created exercise record as well.
+        """
+        run = self._new_run(
+            owner=owner,
+            kind=ClockKind.Exercise,
+            title=title,
+            focus_seconds=0,
+            rest_seconds=0,
+            rounds=1,
+            started_at_ms=started_at_ms,
+            item_id=None,
+        )
+        run.exercise_record_id = exercise_record_id
+        self.db.flush()
+        return run
+
+    def finish_exercise_clock(self, owner: str, exercise_record_id: int, ended_at_ms: int) -> None:
+        run = self._active_run(owner)
+        if (
+            run is None
+            or run.kind != ClockKind.Exercise
+            or run.exercise_record_id != exercise_record_id
+        ):
+            return
+        self._end_run(run, ended_at_ms, ClockEndReason.Completed)
+        self.db.expire_all()
 
     def _new_run(
         self,
@@ -565,21 +646,9 @@ class ClockService:
             if active["phase"] == ClockPhaseType.Focus:
                 return f"工作状态, 番茄钟任务为[{active['title']}], 工作时间剩余{remaining_minutes:.1f}分钟\n"
             return f"休息状态, 休息时间剩余{remaining_minutes:.1f}分钟\n"
-        return self._day_rest_or_plan(self.time_ms())
-
-    @staticmethod
-    def _day_rest_or_plan(now_ms: int) -> str:
-        now_time = datetime.fromtimestamp(now_ms / 1000)
-        h = now_time.hour
-        m = now_time.minute
-        minutes = h * 60 + m
-        if 11 * 60 + 30 < minutes < 14 * 60 + 30:
-            return "午间休息时间"
-        if 17 * 60 + 30 < minutes < 19 * 60:
-            return "晚间休息时间"
-        if minutes > 21 * 60:
-            return "深夜休息时间"
-        return "规划状态"
+        # 只有番茄钟真正在运行时才注入番茄钟信息；节律时钟、运动或无时钟
+        # 都不再产生“规划状态 / 休息时间”之类的替代文本。
+        return ""
 
     # ------------------------------------------------------------------
     # Validation helpers
