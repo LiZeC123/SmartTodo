@@ -397,7 +397,7 @@ class AssistantManager:
 
     def dump_tool(self, owner: str) -> Iterator[str]:
         status = self.history_manager.query_or_init_status(owner)
-        msgs = self.history_manager.select_recent_tool_call_msgs(status.assistant_name, 3, owner)
+        msgs = self.history_manager.select_recent_tool_call_msgs(status.assistant_name, 5, owner)
         if not msgs:
             yield "最近没有工具调用记录"
             return
