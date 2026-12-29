@@ -102,7 +102,7 @@ def test_file_create():
         item.item_type = ItemType.File
         item = manager.create(item)
         assert item.name == mock_url
-        assert item.url == os.path.join("/file", "mock_download.txt")
+        assert item.url == "/file/mock_download.txt"
         manager.remove(item)
 
 
