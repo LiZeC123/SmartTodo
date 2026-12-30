@@ -11,6 +11,7 @@ const Checkin = () => import('@/view/CheckinPage.vue')
 const Assistant = () => import('@/view/AssistantPage.vue')
 const RhythmClockPage = () => import('@/view/RhythmClockPage.vue')
 const ExercisePage = () => import('@/view/ExercisePage.vue')
+const ExerciseDetailPage = () => import('@/view/ExerciseDetailPage.vue')
 const WeightPlanPage = () => import('@/view/WeightPlanPage.vue')
 const AnalyticsPage = () => import('@/view/AnalyticsPage.vue')
 const SettingsPage = () => import('@/view/SettingsPage.vue')
@@ -36,6 +37,7 @@ const router = createRouter({
     { path: '/weight/record', component: WeightRecordPage, meta: { section: 'weight' } },
     { path: '/rhythm', component: RhythmClockPage, meta: { section: 'rhythm' } },
     { path: '/exercise', component: ExercisePage, meta: { section: 'exercise' } },
+    { path: '/exercise/:id(\\d+)', component: ExerciseDetailPage, meta: { section: 'exercise' } },
     { path: '/settings', component: SettingsPage, meta: { section: 'settings' } }
   ]
 })

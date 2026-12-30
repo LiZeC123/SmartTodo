@@ -56,20 +56,33 @@ def test_exercise_tools_support_the_full_record_lifecycle(monkeypatch):
 
     clock["now"] = START + timedelta(minutes=40)
     ended_at = (START + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
-    finished = _load(tool.finish_exercise(json.dumps({"record_id": active_id, "ended_at": ended_at})))
+    finished = _load(
+        tool.finish_exercise(json.dumps({"record_id": active_id, "ended_at": ended_at, "workload": "5.00km"}))
+    )
     assert finished["success"] is True
     assert finished["record"]["status"] == "completed"
     assert finished["record"]["durationSeconds"] == 30 * 60
+    assert finished["record"]["workload"] == "5.00km"
 
     no_active = _load(tool.finish_exercise("{}"))
     assert no_active["success"] is False
 
     corrected = _load(
-        tool.correct_exercise(json.dumps({"record_id": active_id, "activity": "慢跑", "duration_minutes": 25}))
+        tool.correct_exercise(
+            json.dumps(
+                {
+                    "record_id": active_id,
+                    "activity": "慢跑",
+                    "duration_minutes": 25,
+                    "workload": "230次",
+                }
+            )
+        )
     )
     assert corrected["success"] is True
     assert corrected["record"]["activity"] == "慢跑"
     assert corrected["record"]["durationSeconds"] == 25 * 60
+    assert corrected["record"]["workload"] == "230次"
 
     recorded = _load(
         tool.record_exercise(
@@ -78,12 +91,14 @@ def test_exercise_tools_support_the_full_record_lifecycle(monkeypatch):
                     "activity": "拉伸",
                     "started_at": (START + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S"),
                     "duration_minutes": 10,
+                    "workload": "2.02 km",
                 }
             )
         )
     )
     assert recorded["success"] is True
     assert recorded["record"]["durationSeconds"] == 10 * 60
+    assert recorded["record"]["workload"] == "2.02 km"
 
     missing_time = _load(tool.record_exercise(json.dumps({"activity": "拉伸"})))
     assert missing_time["success"] is False

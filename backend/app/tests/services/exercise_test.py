@@ -74,6 +74,31 @@ def test_invalid_time_correction_is_rejected(monkeypatch):
     assert manager.finish_exercise(owner, record_id=record.id)[0] is not None
 
 
+def test_optional_workload_is_kept_as_an_unparsed_string(monkeypatch):
+    db = make_new_db()
+    manager = ExerciseManager(db)
+    clock = {"now": START}
+    monkeypatch.setattr(exercise_module, "now", lambda: clock["now"])
+
+    record, message = manager.record_exercise(owner, "划船机", duration_minutes=20, workload=" 230次 ")
+    assert message == ""
+    assert record is not None
+    assert record.workload == "230次"
+    assert manager.to_dict(record)["workload"] == "230次"
+
+    _, message = manager.correct_exercise(owner, record.id, workload="2.02km")
+    assert message == ""
+    assert record.workload == "2.02km"
+
+    _, message = manager.correct_exercise(owner, record.id, workload="x" * 101)
+    assert "运动量" in message
+
+    record_without_workload, message = manager.record_exercise(owner, "散步", duration_minutes=5)
+    assert message == ""
+    assert record_without_workload is not None
+    assert record_without_workload.workload is None
+
+
 def test_recent_activities_are_distinct_and_include_active(monkeypatch):
     db = make_new_db()
     manager = ExerciseManager(db)

@@ -9,6 +9,7 @@ import app.models.exercise  # noqa: F401
 import app.models.item  # noqa: F401
 import app.models.memory  # noqa: F401
 import app.models.note  # noqa: F401
+import app.models.phone_dock  # noqa: F401
 import app.models.role  # noqa: F401
 import app.models.setting  # noqa: F401
 import app.models.weight  # noqa: F401

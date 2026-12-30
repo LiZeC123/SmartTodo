@@ -20,6 +20,7 @@ class ExerciseRecord(Base):
     start_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     end_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
     duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    workload: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     note: Mapped[str] = mapped_column(Text, nullable=False, default="")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=ExerciseStatus.Active)
 

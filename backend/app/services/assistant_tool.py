@@ -130,6 +130,13 @@ FinishExerciseTool = ChatCompletionFunctionToolParam(
                     "type": "integer",
                     "description": "用户明确说明实际持续了N分钟时传入N, 由服务端计算结束时间和时长",
                 },
+                "workload": {
+                    "type": "string",
+                    "description": (
+                        "可选。仅当用户明确说出本次运动量时原样传入，例如“2.02km”或“230次”。"
+                        "不要拆分单位、换算或替用户估算；未提供时不要传，也不要主动询问。"
+                    ),
+                },
             },
         },
     ),
@@ -162,6 +169,13 @@ CorrectExerciseTool = ChatCompletionFunctionToolParam(
                     "type": "integer",
                     "description": "用户明确说明实际持续了N分钟时传入N; 与结束时刻不能同时提供",
                 },
+                "workload": {
+                    "type": "string",
+                    "description": (
+                        "可选。仅当用户明确要求修正或提供运动量时原样传入，例如“2.02km”或“230次”。"
+                        "不要换算或拆分单位；未提供时不传，也不要主动询问。"
+                    ),
+                },
             },
             "required": ["record_id"],
         },
@@ -193,6 +207,13 @@ RecordExerciseTool = ChatCompletionFunctionToolParam(
                 "duration_minutes": {
                     "type": "integer",
                     "description": "用户明确说明运动持续了N分钟时传入N; 开始、结束、时长不要同时全部提供",
+                },
+                "workload": {
+                    "type": "string",
+                    "description": (
+                        "可选。仅当用户明确提供运动量时原样传入，例如“2.02km”或“230次”。"
+                        "不要换算或拆分单位；未提供时不传，也不要主动询问。"
+                    ),
                 },
             },
             "required": ["activity"],
@@ -345,6 +366,7 @@ class AssistantTool:
                 ended_at=ended_at,
                 ended_minutes_ago=args.get("ended_minutes_ago"),
                 duration_minutes=args.get("duration_minutes"),
+                workload=args.get("workload"),
             )
             if record is None:
                 return self._exercise_failure(message)
@@ -367,6 +389,7 @@ class AssistantTool:
                 started_at=self._parse_optional_datetime(args.get("started_at")),
                 ended_at=self._parse_optional_datetime(args.get("ended_at")),
                 duration_minutes=args.get("duration_minutes"),
+                workload=args.get("workload"),
             )
             if record is None:
                 return self._exercise_failure(message)
@@ -388,6 +411,7 @@ class AssistantTool:
                 started_at=self._parse_optional_datetime(args.get("started_at")),
                 ended_at=self._parse_optional_datetime(args.get("ended_at")),
                 duration_minutes=args.get("duration_minutes"),
+                workload=args.get("workload"),
             )
             if record is None:
                 return self._exercise_failure(message)
@@ -419,9 +443,7 @@ class AssistantTool:
             title = args.get("title")
             started_at = get_datetime_from_str(args.get("started_at", ""))
             ended_at = get_datetime_from_str(args.get("ended_at", ""))
-            record, message = manager.record_tomato_session(
-                self.owner, title, started_at, ended_at
-            )
+            record, message = manager.record_tomato_session(self.owner, title, started_at, ended_at)
             if record is None:
                 return self._tomato_failure(message)
             manager.db.commit()

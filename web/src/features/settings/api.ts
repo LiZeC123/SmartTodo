@@ -14,6 +14,18 @@ export interface WeatherSettingsPayload {
   apiKey?: string
 }
 
+export interface PhoneDockSettings {
+  hasActive: boolean
+  keyHint: string | null
+  createdAtMs: number | null
+  uploadPath: string
+}
+
+export interface PhoneDockGeneratedKey extends PhoneDockSettings {
+  success: boolean
+  sk: string
+}
+
 export async function fetchWeatherSettings(): Promise<WeatherSettings> {
   return (await axios.get<WeatherSettings>('/settings/weather')).data
 }
@@ -26,6 +38,18 @@ export async function saveWeatherSettings(
 
 export async function clearWeatherSettings(): Promise<WeatherSettings> {
   return (await axios.delete<WeatherSettings>('/settings/weather')).data
+}
+
+export async function fetchPhoneDockSettings(): Promise<PhoneDockSettings> {
+  return (await axios.get<PhoneDockSettings>('/settings/phonedock')).data
+}
+
+export async function generatePhoneDockKey(): Promise<PhoneDockGeneratedKey> {
+  return (await axios.post<PhoneDockGeneratedKey>('/settings/phonedock/sk')).data
+}
+
+export async function revokePhoneDockKey(): Promise<PhoneDockSettings> {
+  return (await axios.delete<PhoneDockSettings>('/settings/phonedock/sk')).data
 }
 
 export function getSettingsErrorMessage(error: unknown): string {

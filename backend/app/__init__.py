@@ -14,6 +14,8 @@ from app.services.event_log_manager import EventManager
 from app.services.exercise_manager import ExerciseManager
 from app.services.interpreter import OpInterpreter
 from app.services.item_manager import ItemManager
+from app.services.phone_dock_credentials import PhoneDockCredentialManager
+from app.services.phone_dock_tracks import PhoneDockTrackManager
 from app.services.rhythm_manager import RhythmManager
 from app.services.task_manager import TaskManager
 from app.services.tomato_manager import TomatoManager, TomatoRecordManager
@@ -44,6 +46,8 @@ weight_manager = WeightManager(event_manager)
 weather_manager = WeatherManager(db, event_manager)
 exercise_manager = ExerciseManager(db, clock_service)
 analytics_manager = AnalyticsManager(db)
+phone_dock_credential_manager = PhoneDockCredentialManager(db)
+phone_dock_track_manager = PhoneDockTrackManager(db)
 
 assistant_manager = AssistantManager(
     config_manager,
@@ -82,6 +86,7 @@ def create_app():
     from app.views.login import login_bp
     from app.views.meta import meta_bp
     from app.views.note import note_bp
+    from app.views.phone_dock import phone_dock_bp
     from app.views.rhythm import rhythm_bp
     from app.views.settings import settings_bp
     from app.views.tomato import tomato_bp
@@ -93,6 +98,7 @@ def create_app():
     app.register_blueprint(login_bp)
     app.register_blueprint(meta_bp)
     app.register_blueprint(note_bp)
+    app.register_blueprint(phone_dock_bp)
     app.register_blueprint(tomato_bp)
     app.register_blueprint(weight_bp)
     app.register_blueprint(llm_bp)

@@ -156,7 +156,10 @@
                 {{ activityInitial(record.activity) }}
               </div>
               <div class="record-main">
-                <h3>{{ record.activity }}</h3>
+                <h3>
+                  {{ record.activity }}
+                  <span v-if="record.hasTrack" class="source-badge">PhoneDock</span>
+                </h3>
                 <p>
                   <time :datetime="toDateTimeAttribute(record.startTime)">
                     {{ formatRecordDate(record.startTime) }}
@@ -164,10 +167,18 @@
                   <span aria-hidden="true">·</span>
                   <span>{{ formatTimeRange(record) }}</span>
                 </p>
+                <RouterLink
+                  v-if="record.hasTrack"
+                  :to="`/exercise/${record.id}`"
+                  class="track-detail-link"
+                >
+                  {{ record.trackDetailsAvailable ? '查看轨迹' : '查看摘要' }}
+                </RouterLink>
               </div>
               <div class="record-duration">
                 <strong>{{ formatDuration(record.durationSeconds) }}</strong>
                 <span>运动时长</span>
+                <span v-if="record.workload" class="record-workload">运动量 · {{ record.workload }}</span>
               </div>
             </li>
           </ol>
@@ -915,6 +926,19 @@ onMounted(() => {
   overflow-wrap: anywhere;
 }
 
+.source-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  color: #496c9a;
+  border-radius: var(--radius-pill);
+  background: #e7eff8;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
 .record-main p {
   display: flex;
   flex-wrap: wrap;
@@ -923,6 +947,20 @@ onMounted(() => {
   color: #69788a;
   font-size: 13px;
   line-height: 1.5;
+}
+
+.track-detail-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--color-accent-strong);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.track-detail-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .record-duration {
@@ -942,6 +980,11 @@ onMounted(() => {
 .record-duration span {
   color: #8592a1;
   font-size: 11px;
+}
+
+.record-workload {
+  white-space: normal;
+  text-align: right;
 }
 
 .load-more-row {

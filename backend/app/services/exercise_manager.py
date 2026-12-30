@@ -73,10 +73,12 @@ class ExerciseManager:
         ended_at: datetime | None = None,
         ended_minutes_ago: int | None = None,
         duration_minutes: int | None = None,
+        workload: str | None = None,
     ) -> tuple[ExerciseRecord | None, str]:
         try:
             ended_minutes_ago = self._optional_int(ended_minutes_ago, "距结束分钟数", allow_zero=True)
             duration_minutes = self._optional_int(duration_minutes, "运动时长")
+            workload = self._normalize_workload(workload)
             self._check_single_time_adjustment((ended_at, ended_minutes_ago, duration_minutes))
         except ValueError as e:
             return None, str(e)
@@ -102,6 +104,8 @@ class ExerciseManager:
 
         record.end_time = end_time
         record.duration_seconds = int((end_time - record.start_time).total_seconds())
+        if workload is not None:
+            record.workload = workload
         record.status = ExerciseStatus.Completed
         self.db.flush()
         self.clock_service.finish_exercise_clock(
@@ -120,12 +124,14 @@ class ExerciseManager:
         started_at: datetime | None = None,
         ended_at: datetime | None = None,
         duration_minutes=None,
+        workload: str | None = None,
     ) -> tuple[ExerciseRecord | None, str]:
         try:
             record_id = self._required_int(record_id, "记录ID")
             duration_minutes = self._optional_int(duration_minutes, "运动时长")
             if activity is not None:
                 activity = self._normalize_activity(activity)
+            workload = self._normalize_workload(workload)
             if duration_minutes is not None and ended_at is not None:
                 raise ValueError("不能同时提供实际时长和结束时间")
         except ValueError as e:
@@ -138,7 +144,13 @@ class ExerciseManager:
             return None, "未找到对应的运动记录"
         if record.status != ExerciseStatus.Completed:
             return None, "进行中的运动记录请使用结束工具"
-        if activity is None and started_at is None and ended_at is None and duration_minutes is None:
+        if (
+            activity is None
+            and started_at is None
+            and ended_at is None
+            and duration_minutes is None
+            and workload is None
+        ):
             return None, "没有提供需要修正的内容"
 
         new_start = started_at if started_at is not None else record.start_time
@@ -158,6 +170,8 @@ class ExerciseManager:
 
         if activity is not None:
             record.activity = activity
+        if workload is not None:
+            record.workload = workload
         record.start_time = new_start
         record.end_time = new_end
         record.duration_seconds = int((new_end - new_start).total_seconds())
@@ -172,10 +186,12 @@ class ExerciseManager:
         started_at: datetime | None = None,
         ended_at: datetime | None = None,
         duration_minutes=None,
+        workload: str | None = None,
     ) -> tuple[ExerciseRecord | None, str]:
         try:
             activity = self._normalize_activity(activity)
             duration_minutes = self._optional_int(duration_minutes, "运动时长")
+            workload = self._normalize_workload(workload)
             if started_at is not None and ended_at is not None and duration_minutes is not None:
                 raise ValueError("开始时间、结束时间和时长不能同时提供")
         except ValueError as e:
@@ -207,6 +223,7 @@ class ExerciseManager:
             start_time=start_time,
             end_time=end_time,
             duration_seconds=int((end_time - start_time).total_seconds()),
+            workload=workload,
             status=ExerciseStatus.Completed,
         )
         self.db.add(record)
@@ -364,6 +381,7 @@ class ExerciseManager:
             "endTime": get_str_from_datetime(record.end_time) if record.end_time else None,
             "durationSeconds": duration_seconds,
             "durationMinutes": round(duration_seconds / 60, 1) if duration_seconds is not None else None,
+            "workload": record.workload,
             "note": record.note,
         }
 
@@ -376,6 +394,19 @@ class ExerciseManager:
             raise ValueError("运动类型不能为空")
         if len(normalized) > MAX_ACTIVITY_LENGTH:
             raise ValueError(f"运动类型不能超过{MAX_ACTIVITY_LENGTH}个字符")
+        return normalized
+
+    @staticmethod
+    def _normalize_workload(workload) -> str | None:
+        if workload is None:
+            return None
+        if not isinstance(workload, str):
+            raise ValueError("运动量必须为文本")
+        normalized = " ".join(workload.split())
+        if not normalized:
+            return None
+        if len(normalized) > 100:
+            raise ValueError("运动量不能超过100个字符")
         return normalized
 
     @staticmethod

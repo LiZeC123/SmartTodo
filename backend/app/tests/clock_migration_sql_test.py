@@ -63,6 +63,21 @@ def make_legacy_database(path: str, active: bool = False) -> None:
             content TEXT NOT NULL,
             owner VARCHAR(15) NOT NULL
         );
+        CREATE TABLE exercise_record (
+            id INTEGER NOT NULL,
+            owner VARCHAR(15) NOT NULL,
+            activity TEXT NOT NULL,
+            start_time DATETIME NOT NULL,
+            end_time DATETIME,
+            duration_seconds INTEGER,
+            note TEXT NOT NULL,
+            status VARCHAR(16) NOT NULL,
+            PRIMARY KEY (id)
+        );
+        CREATE UNIQUE INDEX uq_exercise_record_active_owner
+            ON exercise_record (owner) WHERE status = 'active';
+        CREATE INDEX idx_exercise_record_owner_start
+            ON exercise_record (owner, start_time);
         """
     )
     if active:
@@ -139,8 +154,9 @@ def test_legacy_database_is_upgraded_automatically(tmp_path):
         assert [row[0] for row in tomato_records] == [1, 2, 3, 4]
         assert tomato_records[1][1] == tomato_records[1][2]
         assert [row[1:3] for row in tomato_records[2:]] == [tomato_records[2][1:3]] * 2
-    assert head(engine) == "20261230_01"
+    assert head(engine) == "20261230_02"
     assert "version" in columns(engine, "note")
+    assert "workload" in columns(engine, "exercise_record")
 
     # Re-running startup is a no-op, not a second data conversion.
     upgrade_database(engine)
@@ -165,15 +181,12 @@ def test_existing_databases_at_each_historical_stage_upgrade_to_head(tmp_path, h
         connection.executescript(MIGRATION_SQL)
         connection.close()
     if historical_runs >= 2:
-        # exercise_record was normally created by create_all after the first
-        # clock migration.  create_all leaves the existing clock_run untouched.
-        Base.metadata.create_all(engine)
         connection = sqlite3.connect(path)
         connection.executescript(EXERCISE_MIGRATION_SQL)
         connection.close()
 
     upgrade_database(engine)
-    assert head(engine) == "20261230_01"
+    assert head(engine) == "20261230_02"
     assert "exercise_record_id" in columns(engine, "clock_run")
     assert "version" in columns(engine, "note")
     with engine.connect() as connection:
@@ -187,7 +200,6 @@ def test_current_database_with_note_version_is_adopted_without_rebuilding(tmp_pa
     connection = sqlite3.connect(path)
     connection.executescript(MIGRATION_SQL)
     connection.close()
-    Base.metadata.create_all(engine)
     connection = sqlite3.connect(path)
     connection.executescript(EXERCISE_MIGRATION_SQL)
     connection.execute("ALTER TABLE note ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
@@ -195,7 +207,7 @@ def test_current_database_with_note_version_is_adopted_without_rebuilding(tmp_pa
     connection.close()
 
     upgrade_database(engine)
-    assert head(engine) == "20261230_01"
+    assert head(engine) == "20261230_02"
     with engine.connect() as connection:
         assert connection.scalar(sal.text("SELECT COUNT(*) FROM clock_record")) == 6
 
@@ -203,7 +215,7 @@ def test_current_database_with_note_version_is_adopted_without_rebuilding(tmp_pa
 def test_empty_database_is_created_and_stamped(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'fresh.db'}", future=True)
     upgrade_database(engine)
-    assert head(engine) == "20261230_01"
+    assert head(engine) == "20261230_02"
     assert "version" in columns(engine, "note")
     assert "clock_run" in sal.inspect(engine).get_table_names()
 
@@ -228,7 +240,6 @@ def test_exercise_clock_migration_refuses_active_exercise(tmp_path):
     connection = sqlite3.connect(path)
     connection.executescript(MIGRATION_SQL)
     connection.close()
-    Base.metadata.create_all(engine)
     connection = sqlite3.connect(path)
     connection.execute(
         "INSERT INTO exercise_record "

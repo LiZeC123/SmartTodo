@@ -1,6 +1,6 @@
 from flask import Blueprint, Response, jsonify, make_response, request
 
-from app import clock_service, exercise_manager
+from app import clock_service, exercise_manager, phone_dock_track_manager
 from app.models.exercise import ExerciseStatus
 from app.services.exercise_manager import DEFAULT_RECORD_PAGE_SIZE
 from app.views.authority import authority_check
@@ -51,7 +51,30 @@ def get_records(owner: str):
     page, message = exercise_manager.list_completed_records(owner, offset=offset, limit=limit)
     if page is None:
         return _failure(message)
+    phone_dock_track_manager.annotate_exercises(owner, page["records"])
     return page
+
+
+@exercise_bp.get("/api/exercise/records/<int:record_id>/track")
+@authority_check()
+def get_track_detail(owner: str, record_id: int):
+    record = exercise_manager.get_record(owner, record_id)
+    if record is None:
+        return _failure("未找到对应的运动记录", 404)
+    track = phone_dock_track_manager.get_detail(owner, record_id)
+    if track is None:
+        return _failure("该运动记录没有 PhoneDock 轨迹详情", 404)
+    return {"success": True, "record": exercise_manager.to_dict(record), "track": track}
+
+
+@exercise_bp.delete("/api/exercise/records/<int:record_id>/track/details")
+@authority_check()
+def delete_track_details(owner: str, record_id: int):
+    status = phone_dock_track_manager.delete_details(owner, record_id)
+    if status == "not_found":
+        return _failure("未找到对应的 PhoneDock 轨迹", 404)
+    track = phone_dock_track_manager.get_detail(owner, record_id)
+    return {"success": True, "status": status, "track": track}
 
 
 @exercise_bp.post("/api/exercise/start")
