@@ -37,8 +37,30 @@ export async function stopRhythmClock(clockId: number): Promise<ClockCommandResp
   return response.data
 }
 
-export async function finishExerciseRecord(recordId: number): Promise<void> {
-  await axios.post(`/exercise/records/${recordId}/finish`)
+export async function startExerciseRecord(activity: string): Promise<ClockCommandResponse> {
+  try {
+    const response = await axios.post<ClockCommandResponse>('/exercise/start', { activity })
+    return response.data
+  } catch (error) {
+    if (axios.isAxiosError<ClockCommandResponse>(error) && error.response?.data?.snapshot) {
+      return error.response.data
+    }
+    throw error
+  }
+}
+
+export async function finishExerciseRecord(recordId: number): Promise<ClockCommandResponse> {
+  try {
+    const response = await axios.post<ClockCommandResponse>(
+      `/exercise/records/${recordId}/finish`
+    )
+    return response.data
+  } catch (error) {
+    if (axios.isAxiosError<ClockCommandResponse>(error) && error.response?.data?.snapshot) {
+      return error.response.data
+    }
+    throw error
+  }
 }
 
 export function getClockErrorMessage(error: unknown): string {

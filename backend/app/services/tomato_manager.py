@@ -1,9 +1,8 @@
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import sqlalchemy as sal
 
-from app.algo.tomato_record_stat import calculate_metrics
 from app.models.clock import ClockEndReason, ClockKind, ClockPhaseType, ClockRecord
 from app.services.clock_service import ClockService
 from app.services.item_manager import ItemManager
@@ -176,11 +175,6 @@ class TomatoRecordManager:
             for record in data
         )
         return {"tomatoCounts": len(data), "totalMinutes": int(total_seconds / 60)}
-
-    def get_long_term_stat(self, owner: str):
-        start_time = today_begin() - timedelta(days=20)
-        records = self.select_record_after(owner, start_time)
-        return calculate_metrics(records)
 
     @staticmethod
     def is_day_rest_time(now_time: datetime) -> str:

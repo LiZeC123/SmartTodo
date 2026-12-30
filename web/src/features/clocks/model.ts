@@ -1,6 +1,17 @@
-import { isCountdownClock, type ActiveClock } from './types'
+import { isCountdownClock, type ActiveClock, type ClockKind } from './types'
 
 export type ClockSound = 'focus-end' | 'short'
+export type ClockPageMode = 'loading' | 'idle' | 'own' | 'occupied'
+
+export function getClockPageMode(
+  ownKind: ClockKind,
+  active: ActiveClock | null,
+  configured: boolean
+): ClockPageMode {
+  if (!configured) return 'loading'
+  if (active === null) return 'idle'
+  return active.kind === ownKind ? 'own' : 'occupied'
+}
 
 export function formatElapsedDuration(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds))

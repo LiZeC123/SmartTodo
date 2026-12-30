@@ -11,3 +11,4 @@ class Note(Base):
     id: Mapped[int]         = mapped_column(Integer, primary_key=True)
     content: Mapped[str]    = mapped_column(Text, nullable=False)
     owner: Mapped[str]      = mapped_column(String(15), nullable=False)
+    version: Mapped[int]    = mapped_column(Integer, nullable=False, default=1, server_default="1")

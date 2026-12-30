@@ -111,7 +111,7 @@ def test_exercise_tools_reject_malformed_arguments_without_changing_records(monk
     assert result["success"] is False
     assert result["message"]
     state = manager.get_state(owner)
-    assert state["active"] is None
+    assert manager.get_active(owner) is None
     assert state["recentActivities"] == []
 
 

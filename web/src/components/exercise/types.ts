@@ -13,7 +13,6 @@ export interface ExerciseRecord {
 }
 
 export interface ExerciseState {
-  active: ExerciseRecord | null
   recentActivities: string[]
 }
 
@@ -22,10 +21,4 @@ export interface ExerciseRecordsPage {
   totalCount: number
   offset: number
   limit: number
-}
-
-export interface ExerciseMutationResponse {
-  success: boolean
-  message?: string
-  state?: ExerciseState
 }

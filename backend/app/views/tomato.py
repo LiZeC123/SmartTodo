@@ -41,9 +41,3 @@ def finish_tomato_task(owner: str):
 @authority_check()
 def get_summary_items(owner: str):
     return tomato_record_manager.get_time_line_summary(owner)
-
-
-@tomato_bp.get("/api/summary/tomato")
-@authority_check()
-def get_long_term_stat(owner: str):
-    return tomato_record_manager.get_long_term_stat(owner)

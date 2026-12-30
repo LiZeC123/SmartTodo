@@ -1,10 +1,7 @@
--- SmartTodo: add the exercise kind to the account-level active clock
---
--- Run this file ONCE while the service is stopped:
---   sqlite3 -bail data/data.db < backend/migrations/20261229_exercise_clock.sql
+-- SmartTodo: add the exercise kind to the account-level active clock.
+-- Historical conversion used by app.database_migrations, not an operator step.
 --
 -- Requirements:
---   * the database file has been backed up;
 --   * no exercise is currently active (ended exercises are untouched);
 --   * the database is already on the 2026-12-27 clock schema and has not
 --     been migrated by this script yet.

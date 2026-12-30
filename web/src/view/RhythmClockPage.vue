@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import ClockProgressRing from '@/components/clocks/ClockProgressRing.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { useClockRuntime } from '@/features/clocks/runtime'
+import { getClockPageMode } from '@/features/clocks/model'
 import type { RhythmHistory } from '@/features/clocks/types'
 import { fetchRecentRhythmNames, fetchRhythmHistory } from '@/features/rhythm/api'
 
@@ -30,7 +31,11 @@ const confirmingStop = ref(false)
 
 const active = computed(() => runtime.active.value)
 const rhythmClock = computed(() => (active.value?.kind === 'rhythm' ? active.value : null))
-const tomatoClock = computed(() => (active.value?.kind === 'tomato' ? active.value : null))
+const clockMode = computed(() =>
+  getClockPageMode('rhythm', active.value, runtime.configured.value)
+)
+const clockReady = computed(() => clockMode.value !== 'loading')
+const blockedByOtherClock = computed(() => clockMode.value === 'occupied')
 
 const totalSeconds = computed(() => {
   const activity = Number(activityMinutes.value)
@@ -169,6 +174,7 @@ watch(
 
 onMounted(async () => {
   document.title = '节律时钟'
+  void runtime.sync(false)
   loadSettings()
   await Promise.all([loadRecent(), loadHistory()])
   loading.value = false
@@ -179,7 +185,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="rhythm-page">
+  <div class="rhythm-page clock-page" data-clock-kind="rhythm">
     <header class="page-heading">
       <div>
         <p class="eyebrow">节律时钟</p>
@@ -243,13 +249,12 @@ onBeforeUnmount(() => {
       </section>
     </template>
 
-    <section v-else-if="tomatoClock" class="unavailable-panel">
-      <div>
-        <p class="eyebrow">番茄钟正在运行</p>
-        <h2>先完成这个小专注，再开始节律时钟</h2>
-        <p>两类时钟互斥。你可以前往番茄钟页面，或在任意页面右下角继续当前番茄。</p>
-      </div>
-      <RouterLink to="/tomato">查看当前番茄 →</RouterLink>
+    <p v-else-if="blockedByOtherClock" class="clock-blocked-note" role="status">
+      当前有其他活动时钟正在运行，请先结束后再开始节律时钟。
+    </p>
+
+    <section v-else-if="!clockReady" class="loading-panel" aria-live="polite">
+      正在确认时钟状态…
     </section>
 
     <section v-else class="setup-panel">
@@ -339,9 +344,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .rhythm-page {
-  width: min(1040px, calc(100% - 32px));
-  margin: 0 auto;
-  padding: 34px 0 48px;
+  width: min(1080px, calc(100% - 32px));
+  margin: 24px auto 48px;
+  padding: 34px;
 }
 
 .page-heading {
@@ -412,11 +417,9 @@ onBeforeUnmount(() => {
   margin-top: 20px;
   padding: 28px 32px;
   gap: 34px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--clock-panel-border);
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(circle at 94% 0%, rgba(177, 213, 207, 0.34), transparent 38%),
-    var(--color-surface);
+  background: var(--clock-hero-bg);
   box-shadow: var(--shadow-md);
 }
 
@@ -481,9 +484,9 @@ onBeforeUnmount(() => {
   margin-top: 20px;
   padding: 23px 25px;
   gap: 20px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--clock-panel-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--clock-card-bg);
 }
 
 .unavailable-panel a {
@@ -497,9 +500,9 @@ onBeforeUnmount(() => {
 .history-section {
   margin-top: 20px;
   padding: 24px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--clock-panel-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--clock-card-bg);
   box-shadow: var(--shadow-sm);
 }
 

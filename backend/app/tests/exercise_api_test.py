@@ -6,7 +6,7 @@ from flask import Flask
 from flask.testing import FlaskClient
 
 import app.services.exercise_manager as exercise_module
-from app import db, engine, exercise_manager
+from app import clock_service, db, engine, exercise_manager
 from app.models.base import Base
 from app.views.clock import clock_bp
 from app.views.exercise import exercise_bp
@@ -54,43 +54,46 @@ def login(client: FlaskClient, username: str) -> None:
 def test_start_state_and_finish_flow(monkeypatch, client: FlaskClient):
     clock = {"now": datetime(2026, 1, 2, 9, 0, 0)}
     monkeypatch.setattr(exercise_module, "now", lambda: clock["now"])
+    monkeypatch.setattr(clock_service, "time_ms", lambda: int(clock["now"].timestamp() * 1000))
 
     response = client.get("/api/exercise/state")
     assert response.status_code == 200
-    assert response.get_json() == {"active": None, "recentActivities": []}
+    assert response.get_json() == {"recentActivities": []}
 
     response = client.post("/api/exercise/start", json={"activity": " 跑步  训练 "})
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["success"] is True
-    active = payload["state"]["active"]
-    assert active["activity"] == "跑步 训练"
-    assert active["status"] == "active"
-    assert active["elapsedSeconds"] == 0
+    active = payload["snapshot"]["active"]
+    assert active["kind"] == "exercise"
+    assert active["title"] == "跑步 训练"
+    assert active["elapsedMs"] == 0
     assert payload["state"]["recentActivities"] == ["跑步 训练"]
 
     current = client.get("/api/clocks/current").get_json()
     assert current["active"]["kind"] == "exercise"
     assert current["active"]["mode"] == "countup"
-    assert current["active"]["exerciseRecordId"] == active["id"]
+    assert current["active"]["exerciseRecordId"] == active["exerciseRecordId"]
     assert current["active"]["title"] == "跑步 训练"
 
     response = client.post("/api/exercise/start", json={"activity": "游泳"})
     assert response.status_code == 409
-    assert response.get_json()["success"] is False
-    assert "已有进行中的运动[跑步 训练]" in response.get_json()["message"]
+    conflict = response.get_json()
+    assert conflict["success"] is False
+    assert "已有进行中的运动[跑步 训练]" in conflict["message"]
+    assert conflict["snapshot"]["active"]["kind"] == "exercise"
 
     clock["now"] += timedelta(minutes=30)
-    response = client.get("/api/exercise/state")
-    assert response.get_json()["active"]["id"] == active["id"]
-    assert response.get_json()["active"]["elapsedSeconds"] == 30 * 60
+    current = client.get("/api/clocks/current").get_json()
+    assert current["active"]["exerciseRecordId"] == active["exerciseRecordId"]
+    assert current["active"]["elapsedMs"] == 30 * 60 * 1000
 
-    response = client.post(f"/api/exercise/records/{active['id']}/finish")
+    response = client.post(f"/api/exercise/records/{active['exerciseRecordId']}/finish")
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["success"] is True
-    assert payload["state"]["active"] is None
     assert payload["state"]["recentActivities"] == ["跑步 训练"]
+    assert payload["snapshot"]["active"] is None
     assert client.get("/api/clocks/current").get_json()["active"] is None
 
     response = client.get("/api/exercise/records")
@@ -104,15 +107,15 @@ def test_start_state_and_finish_flow(monkeypatch, client: FlaskClient):
 
 def test_finish_requires_own_active_record(client: FlaskClient, owner: str):
     response = client.post("/api/exercise/start", json={"activity": "跑步"})
-    record_id = response.get_json()["state"]["active"]["id"]
+    record_id = response.get_json()["snapshot"]["active"]["exerciseRecordId"]
 
     login(client, f"ex_{uuid4().hex[:12]}")
     response = client.post(f"/api/exercise/records/{record_id}/finish")
     assert response.status_code == 404
-    assert client.get("/api/exercise/state").get_json()["active"] is None
+    assert client.get("/api/clocks/current").get_json()["active"] is None
 
     login(client, owner)
-    assert client.get("/api/exercise/state").get_json()["active"]["id"] == record_id
+    assert client.get("/api/clocks/current").get_json()["active"]["exerciseRecordId"] == record_id
     assert client.post(f"/api/exercise/records/{record_id}/finish").status_code == 200
     assert client.post(f"/api/exercise/records/{record_id}/finish").status_code == 409
     assert client.post("/api/exercise/records/999999999/finish").status_code == 404
@@ -140,7 +143,9 @@ def test_records_and_recent_types_are_shared_with_assistant(
 
     response = client.post("/api/exercise/start", json={"activity": "游泳"})
     assert response.status_code == 200
-    state = response.get_json()["state"]
+    start_payload = response.get_json()
+    state = start_payload["state"]
+    record_id = start_payload["snapshot"]["active"]["exerciseRecordId"]
     assert state["recentActivities"] == ["游泳", "散步", "跑步"]
     assert "骑行" not in state["recentActivities"]
 
@@ -157,7 +162,7 @@ def test_records_and_recent_types_are_shared_with_assistant(
     assert client.get("/api/exercise/records?offset=bad").status_code == 400
 
     clock["now"] += timedelta(minutes=20)
-    assert client.post(f"/api/exercise/records/{state['active']['id']}/finish").status_code == 200
+    assert client.post(f"/api/exercise/records/{record_id}/finish").status_code == 200
     assistant_result, message = exercise_manager.query_exercise(owner)
     assert message == ""
     assert assistant_result is not None
@@ -172,4 +177,19 @@ def test_exercise_api_requires_login_and_validates_start(exercise_app: Flask, cl
     assert client.post("/api/exercise/start", json={}).status_code == 400
     assert client.post("/api/exercise/start", json={"activity": "   "}).status_code == 400
     assert client.post("/api/exercise/start", json={"activity": "跑" * 81}).status_code == 400
-    assert client.get("/api/exercise/state").get_json()["active"] is None
+    assert client.get("/api/exercise/state").get_json() == {"recentActivities": []}
+    assert client.get("/api/clocks/current").get_json()["active"] is None
+
+
+def test_exercise_start_conflict_with_rhythm_returns_current_snapshot(client: FlaskClient):
+    rhythm = client.post(
+        "/api/clocks/rhythm/start",
+        json={"title": "阅读", "activityMinutes": 5, "restMinutes": 1, "rounds": 1},
+    )
+    assert rhythm.status_code == 200
+    assert rhythm.get_json()["success"] is True
+
+    response = client.post("/api/exercise/start", json={"activity": "跑步"})
+    assert response.status_code == 409
+    assert response.get_json()["success"] is False
+    assert response.get_json()["snapshot"]["active"]["kind"] == "rhythm"

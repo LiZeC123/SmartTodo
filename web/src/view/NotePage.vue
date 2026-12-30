@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import axios from 'axios'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import NoteEditor from '@/components/note/NoteEditor.vue'
 import TaskComposer from '@/components/todo/TaskComposer.vue'
@@ -17,6 +18,10 @@ const runtime = useClockRuntime()
 const title = ref('')
 const content = ref('')
 const savedContent = ref('')
+const serverVersion = ref(1)
+const versionConflict = ref(false)
+const showConflictDialog = ref(false)
+const conflictDismissButton = ref<HTMLButtonElement | null>(null)
 const loading = ref(true)
 const saving = ref(false)
 const pageError = ref('')
@@ -29,6 +34,7 @@ const activeTomato = computed(() =>
 
 let autoSaveTimer: number | undefined
 let saveNoticeTimer: number | undefined
+let reloadAllowed = false
 
 function clearSaveNotice(): void {
   if (saveNoticeTimer !== undefined) window.clearTimeout(saveNoticeTimer)
@@ -50,14 +56,17 @@ function showSaveNotice(kind: 'success' | 'error', message: string): void {
 async function load(): Promise<void> {
   loading.value = true
   try {
-    const [noteTitle, noteContent] = await Promise.all([
+    const [noteTitle, noteDocument] = await Promise.all([
       noteApi.fetchTaskTitle(noteId),
-      noteApi.fetchNoteContent(noteId),
+      noteApi.fetchNoteDocument(noteId),
       collection.load()
     ])
     title.value = noteTitle || '便签'
-    content.value = noteContent
-    savedContent.value = noteContent
+    content.value = noteDocument.content
+    savedContent.value = noteDocument.content
+    serverVersion.value = noteDocument.version
+    versionConflict.value = false
+    showConflictDialog.value = false
     document.title = `${title.value} · 便签`
     pageError.value = ''
   } catch {
@@ -68,20 +77,33 @@ async function load(): Promise<void> {
 }
 
 async function save(manual = false): Promise<boolean> {
-  if (saving.value) return false
+  if (saving.value || versionConflict.value) return false
   if (!dirty.value) {
     if (manual) showSaveNotice('success', '文档已保存')
     return true
   }
   const contentToSave = content.value
+  const baseVersion = serverVersion.value
   saving.value = true
   try {
-    await noteApi.saveNoteContent(noteId, contentToSave)
+    const nextVersion = await noteApi.saveNoteContent(noteId, contentToSave, baseVersion)
+    serverVersion.value = nextVersion
     savedContent.value = contentToSave
     pageError.value = ''
     if (manual) showSaveNotice('success', '文档已保存')
     return true
-  } catch {
+  } catch (error) {
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 409 &&
+      error.response.data?.code === 'NOTE_VERSION_CONFLICT'
+    ) {
+      versionConflict.value = true
+      showConflictDialog.value = true
+      clearSaveNotice()
+      void nextTick(() => conflictDismissButton.value?.focus())
+      return false
+    }
     showSaveNotice('error', '保存失败，当前修改仍保留在页面中。')
     return false
   } finally {
@@ -105,7 +127,7 @@ async function handleAction(action: TaskAction, item: TaskItem): Promise<void> {
 }
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
-  if (!dirty.value) return
+  if (!dirty.value || reloadAllowed) return
   event.preventDefault()
   event.returnValue = ''
 }
@@ -119,11 +141,27 @@ function manualSave(): void {
   void save(true)
 }
 
+function refreshConflictedNote(skipConfirmation = true): void {
+  if (!versionConflict.value) return
+  if (
+    !skipConfirmation &&
+    !window.confirm('刷新会丢失本页尚未保存的修改，确定刷新并加载最新版本吗？')
+  ) {
+    return
+  }
+  reloadAllowed = true
+  window.location.reload()
+}
+
+function closeConflictDialog(): void {
+  showConflictDialog.value = false
+}
+
 onMounted(() => {
   void load()
   window.addEventListener('beforeunload', onBeforeUnload)
   autoSaveTimer = window.setInterval(() => {
-    if (dirty.value) void save(false)
+    if (dirty.value && !versionConflict.value) void save(false)
   }, 30_000)
 })
 
@@ -142,7 +180,7 @@ watch(
 </script>
 
 <template>
-  <div class="note-page">
+  <div class="note-page" :inert="showConflictDialog ? true : undefined">
     <header class="note-heading">
       <div class="note-heading__main">
         <RouterLink to="/todo" class="back-link">← 返回待办</RouterLink>
@@ -160,6 +198,16 @@ watch(
       {{ collection.error.value }}
       <button type="button" @click="collection.load()">刷新列表</button>
     </p>
+
+    <section v-if="versionConflict" class="version-conflict" role="alert">
+      <div>
+        <strong>这份便签已被其他页面或设备更新</strong>
+        <p>
+          当前端已停止保存。请手动刷新页面后继续编辑；刷新会丢失本页尚未保存的修改。
+        </p>
+      </div>
+      <button type="button" @click="refreshConflictedNote(false)">刷新并加载最新版本</button>
+    </section>
 
     <div v-if="loading" class="loading-panel">正在加载便签…</div>
     <template v-else>
@@ -203,7 +251,12 @@ watch(
       </section>
 
       <div class="editor-wrap">
-        <NoteEditor v-model="content" :saving="saving" @save="manualSave" />
+        <NoteEditor
+          v-model="content"
+          :saving="saving"
+          :readonly="versionConflict"
+          @save="manualSave"
+        />
       </div>
     </template>
   </div>
@@ -226,6 +279,36 @@ watch(
           ×
         </button>
       </div>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div
+      v-if="versionConflict && showConflictDialog"
+      class="note-conflict-layer"
+      @click.self="closeConflictDialog"
+      @keydown.esc="closeConflictDialog"
+    >
+      <section
+        class="note-conflict-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="note-conflict-title"
+        aria-describedby="note-conflict-description"
+      >
+        <h2 id="note-conflict-title">便签已被其他端更新</h2>
+        <p id="note-conflict-description">
+          当前修改无法保存，请刷新页面后再继续。刷新会丢失本页尚未保存的修改。
+        </p>
+        <div class="note-conflict-dialog__actions">
+          <button type="button" class="note-conflict-dialog__primary" @click="refreshConflictedNote()">
+            刷新页面
+          </button>
+          <button ref="conflictDismissButton" type="button" @click="closeConflictDialog">
+            稍后刷新
+          </button>
+        </div>
+      </section>
     </div>
   </Teleport>
 </template>
@@ -317,6 +400,106 @@ watch(
 .page-notice {
   color: var(--color-success);
   background: var(--color-success-soft);
+}
+
+.version-conflict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px 0 18px;
+  padding: 14px 16px;
+  color: var(--color-danger);
+  border: 1px solid #e4baba;
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  gap: 18px;
+}
+
+.version-conflict strong {
+  font-size: 14px;
+}
+
+.version-conflict p {
+  margin: 3px 0 0;
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.version-conflict button {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  color: var(--color-danger);
+  border: 1px solid #d9a5a5;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.version-conflict button:hover {
+  border-color: var(--color-danger);
+}
+
+.note-conflict-layer {
+  position: fixed;
+  z-index: 140;
+  inset: 0;
+  display: grid;
+  padding: 20px;
+  place-items: center;
+  background: rgba(22, 34, 44, 0.42);
+}
+
+.note-conflict-dialog {
+  width: min(380px, 100%);
+  padding: 22px;
+  color: var(--color-text);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.note-conflict-dialog h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+.note-conflict-dialog p {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.note-conflict-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+  gap: 8px;
+}
+
+.note-conflict-dialog button {
+  padding: 8px 12px;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.note-conflict-dialog button:hover {
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+}
+
+.note-conflict-dialog .note-conflict-dialog__primary {
+  color: #fff;
+  border-color: var(--color-danger);
+  background: var(--color-danger);
 }
 
 .loading-panel {
@@ -419,6 +602,11 @@ watch(
 
   .back-link {
     margin-bottom: 8px;
+  }
+
+  .version-conflict {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 </style>

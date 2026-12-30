@@ -14,13 +14,13 @@ const navigation = [
   { label: '运动', to: '/exercise', section: 'exercise' },
   { label: '打卡', to: '/checkin', section: 'checkin' },
   { label: '体重', to: '/weight/record', section: 'weight' },
-  { label: '数据', to: '/summary/today', section: 'summary' },
+  { label: '数据分析', to: '/analytics', section: 'analytics' },
   { label: '设置', to: '/settings', section: 'settings' }
 ]
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'app-shell--fill': $route.meta.fullViewport === true }">
     <header class="app-header">
       <div class="app-header__inner">
         <RouterLink to="/todo" class="brand" aria-label="SmartTodo 待办首页">
@@ -145,6 +145,32 @@ const navigation = [
   padding-bottom: 210px;
 }
 
+.app-shell--fill {
+  display: flex;
+  height: 100dvh;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-shell--fill .app-header {
+  flex: 0 0 auto;
+}
+
+.app-shell--fill .app-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-shell--fill .app-content.has-active-clock {
+  padding-right: max(0px, calc(1580px - 100vw));
+  padding-bottom: 0;
+}
+
 @media (max-width: 960px) {
   .app-header__inner {
     width: calc(100% - 20px);
@@ -175,6 +201,26 @@ const navigation = [
   .brand {
     gap: 6px;
     font-size: 15px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .app-content.has-active-clock {
+    padding-top: 180px;
+    padding-bottom: 88px;
+  }
+
+  .app-shell--fill .app-content.has-active-clock {
+    padding-top: 180px;
+    padding-right: 0;
+    padding-bottom: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .app-content.has-active-clock,
+  .app-shell--fill .app-content.has-active-clock {
+    padding-top: 145px;
   }
 }
 </style>

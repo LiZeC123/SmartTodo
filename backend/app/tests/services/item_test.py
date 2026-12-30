@@ -147,11 +147,11 @@ def test_note():
     assert manager.get_title(note.id, owner) == "test_note"
 
     test_content = "Test For Note."
-    manager.update_note(note.id, owner, test_content)
-    assert manager.get_note(note.id, owner) == test_content
+    assert manager.update_note(note.id, owner, test_content, 1) == 2
+    assert manager.get_note(note.id, owner) == {"content": test_content, "version": 2}
 
     with pytest.raises(UnauthorizedException):
-        manager.update_note(note.id + 10000, owner, test_content)
+        manager.update_note(note.id + 10000, owner, test_content, 1)
 
     manager.remove(note)
 
@@ -167,7 +167,7 @@ def test_update_not_note():
     item = make_base_item("test_update_not_note")
     manager.create(item)
     with pytest.raises(UnmatchedException):
-        manager.update_note(item.id, owner, test_content)
+        manager.update_note(item.id, owner, test_content, 1)
     manager.remove(item)
 
 

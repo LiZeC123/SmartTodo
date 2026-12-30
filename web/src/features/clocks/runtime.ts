@@ -21,8 +21,7 @@ const isLeader = ref(false)
 
 let anchorServerMs = Date.now()
 let anchorPerformanceMs = 0
-let lastSyncAttempt = 0
-let lastSuccessfulSync = 0
+let boundaryAttemptKey = ''
 let initialized = false
 let coordinator: ClockTabCoordinator | null = null
 let pendingSound: { kind: 'focus-end' | 'short'; at: number } | null = null
@@ -93,7 +92,6 @@ export async function syncClock(allowSound = false): Promise<void> {
     const next = await api.fetchClockSnapshot()
     if (!runtimeEnabled) return
     applySnapshot(next, allowSound)
-    lastSuccessfulSync = performance.now()
     error.value = ''
   } catch {
     // Authentication redirects are handled by the global axios interceptor.
@@ -107,24 +105,15 @@ function tick(): void {
   if (!runtimeEnabled) return
   updateDisplayNow()
   const clock = active.value
-  const nowPerf = performance.now()
   if (
     isCountdownClock(clock) &&
     remainingMs.value <= 0 &&
-    !syncing.value &&
-    nowPerf - lastSyncAttempt > 500
+    !syncing.value
   ) {
-    lastSyncAttempt = nowPerf
+    const key = `${clock.id}:${clock.phaseId}`
+    if (boundaryAttemptKey === key) return
+    boundaryAttemptKey = key
     void syncClock(true)
-    return
-  }
-  if (
-    document.visibilityState === 'visible' &&
-    !syncing.value &&
-    nowPerf - Math.max(lastSuccessfulSync, lastSyncAttempt) > 20_000
-  ) {
-    lastSyncAttempt = nowPerf
-    void syncClock(false)
   }
 }
 
@@ -166,6 +155,7 @@ export function resetClockState(): void {
   configured.value = false
   error.value = ''
   pendingSound = null
+  boundaryAttemptKey = ''
 }
 
 export function setClockRuntimeEnabled(enabled: boolean): void {
@@ -222,6 +212,10 @@ export function stopRhythmClock(): Promise<ClockCommandResponse> {
   return runCommand('stop-rhythm', () => api.stopRhythmClock(clock.id))
 }
 
+export function startExerciseClock(activity: string): Promise<ClockCommandResponse> {
+  return runCommand('start-exercise', () => api.startExerciseRecord(activity))
+}
+
 export async function finishExerciseClock(): Promise<ClockCommandResponse> {
   const clock = active.value
   if (!clock || clock.kind !== 'exercise' || clock.exerciseRecordId === null) {
@@ -230,10 +224,11 @@ export async function finishExerciseClock(): Promise<ClockCommandResponse> {
   action.value = 'finish-exercise'
   error.value = ''
   try {
-    await api.finishExerciseRecord(clock.exerciseRecordId)
-    applySnapshot(await api.fetchClockSnapshot(), false)
+    const result = await api.finishExerciseRecord(clock.exerciseRecordId)
+    applySnapshot(result.snapshot, false)
+    if (!result.success) error.value = result.message
     coordinator?.notifyStateChanged()
-    return { success: true, message: '', snapshot: snapshot.value }
+    return result
   } catch (cause) {
     const message = api.getClockErrorMessage(cause)
     error.value = message
@@ -272,6 +267,7 @@ export function useClockRuntime() {
     finishTomato: finishTomatoClock,
     cancelTomato: cancelTomatoClock,
     startRhythm: startRhythmClock,
+    startExercise: startExerciseClock,
     stopRhythm: stopRhythmClock,
     finishExercise: finishExerciseClock,
     clearError: clearClockError

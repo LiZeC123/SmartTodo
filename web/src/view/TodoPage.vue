@@ -49,7 +49,7 @@ function onFocus(): void {
 }
 
 const footerConfig: FooterConfig[] = [
-  { name: '总结列表', needAdmin: false, f: () => void router.push('/summary/today') },
+  { name: '数据分析', needAdmin: false, f: () => void router.push('/analytics') },
   { name: '上传文件', needAdmin: false, f: selectFile },
   { name: '查看日志', needAdmin: true, f: () => void router.push('/log') },
   { name: '退出登录', needAdmin: false, f: () => void logout() }

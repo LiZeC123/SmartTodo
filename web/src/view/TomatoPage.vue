@@ -6,6 +6,7 @@ import ClockProgressRing from '@/components/clocks/ClockProgressRing.vue'
 import TaskSection from '@/components/todo/TaskSection.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { useClockRuntime } from '@/features/clocks/runtime'
+import { getClockPageMode } from '@/features/clocks/model'
 import { completeTask, fetchTomatoTasks } from '@/features/todo/api'
 import { applyOptimisticTaskAction } from '@/features/todo/optimistic'
 import type { TaskAction, TaskItem } from '@/features/todo/types'
@@ -31,9 +32,12 @@ const pageError = ref('')
 const tomatoClock = computed(() =>
   runtime.active.value?.kind === 'tomato' ? runtime.active.value : null
 )
-const rhythmClock = computed(() =>
-  runtime.active.value?.kind === 'rhythm' ? runtime.active.value : null
+const clockMode = computed(() =>
+  getClockPageMode('tomato', runtime.active.value, runtime.configured.value)
 )
+const clockReady = computed(() => clockMode.value !== 'loading')
+const blockedByOtherClock = computed(() => clockMode.value === 'occupied')
+const clockIdle = computed(() => clockMode.value === 'idle')
 
 async function loadTasks(): Promise<void> {
   loading.value = true
@@ -106,6 +110,7 @@ watch(
 
 onMounted(() => {
   document.title = '番茄时钟'
+  void runtime.sync(false)
   void refresh()
   window.addEventListener('focus', onFocus)
 })
@@ -113,7 +118,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 </script>
 
 <template>
-  <div class="tomato-page">
+  <div class="tomato-page clock-page" data-clock-kind="tomato">
     <header class="page-heading">
       <div>
         <p class="eyebrow">番茄工作法</p>
@@ -160,13 +165,11 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
         </div>
       </div>
     </section>
-    <section v-else-if="rhythmClock" class="empty-focus">
-      <div>
-        <p class="eyebrow">另一种节奏正在进行</p>
-        <h2>节律时钟正在运行</h2>
-        <p>番茄钟和节律时钟互斥，请先结束当前节律，或在任意页面继续使用右下角的节律入口。</p>
-      </div>
-      <RouterLink to="/rhythm">查看节律时钟 →</RouterLink>
+    <p v-else-if="blockedByOtherClock" class="clock-blocked-note" role="status">
+      当前有其他活动时钟正在运行，请先结束后再开始番茄钟。
+    </p>
+    <section v-else-if="!clockReady" class="empty-focus" aria-live="polite">
+      <p>正在确认时钟状态…</p>
     </section>
     <section v-else class="empty-focus">
       <div>
@@ -182,7 +185,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
           title="今日任务"
           description="最多同时进行一次专注。进行中的任务不能在别处被直接标记完成。"
           :tasks="tasks"
-          :actions="['complete', 'start-tomato']"
+          :actions="clockIdle ? ['complete', 'start-tomato'] : ['complete']"
           :loading="loading"
           :pending-ids="pendingIds"
           :active-clock-item-id="tomatoClock?.itemId"
@@ -198,7 +201,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
             <p class="eyebrow">今天</p>
             <h2>完成记录</h2>
           </div>
-          <RouterLink to="/summary/today">查看统计</RouterLink>
+          <RouterLink to="/analytics">查看分析</RouterLink>
         </header>
         <div class="record-summary">
           <div>
@@ -224,9 +227,9 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 
 <style scoped>
 .tomato-page {
-  width: min(1120px, calc(100% - 32px));
-  margin: 0 auto;
-  padding: 34px 0 48px;
+  width: min(1080px, calc(100% - 32px));
+  margin: 24px auto 48px;
+  padding: 34px;
 }
 
 .page-heading {
@@ -305,11 +308,9 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
   margin-top: 20px;
   padding: 26px 30px;
   gap: 30px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--clock-panel-border);
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(circle at 92% 0%, rgba(177, 213, 207, 0.33), transparent 38%),
-    var(--color-surface);
+  background: var(--clock-hero-bg);
   box-shadow: var(--shadow-md);
 }
 
@@ -350,9 +351,9 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
   margin-top: 18px;
   padding: 20px 22px;
   gap: 20px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--clock-panel-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--clock-card-bg);
 }
 
 .empty-focus a {
@@ -372,9 +373,9 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 
 .record-panel {
   padding: 20px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--clock-panel-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--clock-card-bg);
   box-shadow: var(--shadow-sm);
 }
 

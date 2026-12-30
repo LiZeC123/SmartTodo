@@ -1,0 +1,72 @@
+/* Shared visual recipe for the three activity-clock pages.  Each page keeps
+   a small semantic hue difference while the grade, radius and layering stay
+   identical. */
+.clock-page {
+  --clock-wash-start: rgba(231, 240, 244, 0.96);
+  --clock-wash-end: rgba(218, 229, 236, 0.92);
+  --clock-glow: rgba(162, 190, 207, 0.3);
+  --clock-panel-tint: rgba(230, 239, 244, 0.95);
+  --clock-panel-glow: rgba(162, 190, 207, 0.34);
+  --clock-panel-border: rgba(255, 255, 255, 0.82);
+  --clock-hero-bg:
+    radial-gradient(circle at 92% 0%, var(--clock-panel-glow), transparent 40%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.95), var(--clock-panel-tint));
+  --clock-card-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.87),
+    color-mix(in srgb, var(--clock-panel-tint) 54%, white)
+  );
+  color: var(--color-text);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 30px;
+  background:
+    radial-gradient(circle at 92% 0%, var(--clock-glow), transparent 38%),
+    linear-gradient(
+      150deg,
+      var(--clock-wash-start),
+      rgba(247, 249, 250, 0.96) 48%,
+      var(--clock-wash-end)
+    );
+  box-shadow: 0 18px 50px rgba(40, 54, 72, 0.09);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.clock-page[data-clock-kind='tomato'] {
+  --clock-wash-start: rgba(250, 240, 233, 0.96);
+  --clock-wash-end: rgba(240, 225, 215, 0.92);
+  --clock-glow: rgba(232, 188, 165, 0.3);
+  --clock-panel-tint: rgba(244, 229, 218, 0.95);
+  --clock-panel-glow: rgba(232, 188, 165, 0.34);
+}
+
+.clock-page[data-clock-kind='rhythm'] {
+  --clock-wash-start: rgba(231, 242, 238, 0.96);
+  --clock-wash-end: rgba(216, 232, 227, 0.92);
+  --clock-glow: rgba(177, 213, 207, 0.38);
+  --clock-panel-tint: rgba(225, 240, 235, 0.95);
+  --clock-panel-glow: rgba(177, 213, 207, 0.38);
+}
+
+.clock-page[data-clock-kind='exercise'] {
+  --clock-wash-start: rgba(231, 239, 246, 0.96);
+  --clock-wash-end: rgba(215, 227, 238, 0.92);
+  --clock-glow: rgba(177, 201, 222, 0.38);
+  --clock-panel-tint: rgba(224, 235, 244, 0.95);
+  --clock-panel-glow: rgba(177, 201, 222, 0.36);
+}
+
+.clock-blocked-note {
+  margin: 20px 0 0;
+  padding: 16px 20px;
+  color: var(--color-text-muted);
+  border: 1px solid var(--clock-panel-border);
+  border-radius: var(--radius-lg);
+  background: var(--clock-card-bg);
+  font-size: 14px;
+}
+
+.clock-checking {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}

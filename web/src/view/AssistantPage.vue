@@ -39,6 +39,8 @@
       </div>
     </div>
 
+    <div v-if="error" class="error">{{ error }}</div>
+
     <div class="input-area" ref="inputAreaRef">
       <textarea v-model="inputText" @keydown="handleKeydown" @input="handleInput" placeholder="输入消息... (以 / 开头可查看指令补全)"
         :disabled="isLoading" ref="textareaRef"></textarea>
@@ -58,7 +60,6 @@
       </button>
     </div>
 
-    <div v-if="error" class="error">{{ error }}</div>
   </div>
 </template>
 
@@ -655,15 +656,14 @@ onUnmounted(() => {
 .chat-container {
   max-width: 800px;
   margin: 0 auto;
-  height: 100dvh;
-  /* 全屏高度 */
+  width: 100%;
+  min-height: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
-  padding: 20px;
+  padding: 20px 20px max(12px, env(safe-area-inset-bottom));
   box-sizing: border-box;
-  /* 避免 padding 导致溢出 */
   overflow: hidden;
-  /* 防止整个页面滚动 */
 }
 
 /* 聊天区域自动填充剩余空间 */
@@ -814,6 +814,7 @@ onUnmounted(() => {
 
 textarea {
   min-height: 100px;
+  max-height: 32dvh;
   padding: 10px;
   border: 1px solid #ddd;
   border-radius: 4px;
@@ -843,7 +844,7 @@ button:disabled {
   padding: 10px;
   background: #ffebee;
   border-radius: 4px;
-  margin-top: 10px;
+  margin-bottom: 10px;
 }
 
 /* 指令补全面板样式 */

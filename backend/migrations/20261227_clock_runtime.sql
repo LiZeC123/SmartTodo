@@ -1,17 +1,14 @@
--- SmartTodo clock data migration
---
--- Run this file ONCE against the old database while the service is stopped:
---   sqlite3 -bail data/data.db < backend/migrations/20261227_clock_runtime.sql
+-- SmartTodo clock data migration (historical conversion used by
+-- app.database_migrations, not an operator step).
 --
 -- Requirements:
 --   * all tomato clocks and rhythm clocks have already been stopped;
---   * the database file has been backed up;
 --   * old timestamps are local times in Asia/Shanghai (UTC+08:00).
 --     Change the '+08:00' suffix below before running if that is not true.
 --
--- This script is intentionally not called by the application.  It replaces
--- the legacy clock tables and the old tomato completion table with the two
--- canonical clock tables.  New timestamps are UTC epoch milliseconds.
+-- The application runs this automatically once, before stamping its Alembic
+-- baseline.  It replaces the legacy clock tables and the old tomato completion
+-- table with the two canonical clock tables. New timestamps are UTC epoch ms.
 
 PRAGMA foreign_keys = OFF;
 BEGIN IMMEDIATE;

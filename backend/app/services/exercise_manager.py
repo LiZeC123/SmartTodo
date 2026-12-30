@@ -255,13 +255,7 @@ class ExerciseManager:
         return self.db.scalar(stmt)
 
     def get_state(self, owner: str) -> dict:
-        active = self.get_active(owner)
-        active_data: dict | None = None
-        if active is not None:
-            active_data = self.to_dict(active)
-            active_data["elapsedSeconds"] = max(0, int((now() - active.start_time).total_seconds()))
         return {
-            "active": active_data,
             "recentActivities": self.get_recent_activities(owner),
         }
 

@@ -2,9 +2,10 @@ from flask import Flask
 from sqlalchemy import create_engine
 from sqlalchemy.orm import scoped_session, sessionmaker
 
+from app.database_migrations import upgrade_database
 from app.models.base import Base
 from app.runtime import DB_URL
-from app.schema import ensure_clock_schema_ready
+from app.services.analytics_manager import AnalyticsManager
 from app.services.assistant import AssistantManager
 from app.services.checkin_manager import CheckinManager
 from app.services.clock_service import ClockService
@@ -42,6 +43,7 @@ checkin_manager = CheckinManager(config_manager, item_manager)
 weight_manager = WeightManager(event_manager)
 weather_manager = WeatherManager(db, event_manager)
 exercise_manager = ExerciseManager(db, clock_service)
+analytics_manager = AnalyticsManager(db)
 
 assistant_manager = AssistantManager(
     config_manager,
@@ -70,6 +72,7 @@ def create_app():
     app.secret_key = get_or_create_secret_key()
 
     # 导入并注册蓝图
+    from app.views.analytics import analytics_bp
     from app.views.checkin import checkin_bp
     from app.views.clock import clock_bp
     from app.views.exercise import exercise_bp
@@ -85,6 +88,7 @@ def create_app():
     from app.views.weight import weight_bp
 
     app.register_blueprint(file_bp)
+    app.register_blueprint(analytics_bp)
     app.register_blueprint(item_bp)
     app.register_blueprint(login_bp)
     app.register_blueprint(meta_bp)
@@ -98,9 +102,9 @@ def create_app():
     app.register_blueprint(exercise_bp)
     app.register_blueprint(settings_bp)
 
-    # 时钟历史迁移只由操作者执行的一次性 SQL 完成；应用启动只拒绝旧结构
-    # 和不完整结构，不在这里复制、转换或建出容易误用的空时钟表。
-    ensure_clock_schema_ready(engine)
+    # 启动前自动升级数据库；旧库会先完成历史上两次时钟数据结构转换，
+    # 再通过 Alembic 执行后续版本。迁移失败时应用不会继续启动。
+    upgrade_database(engine)
     Base.metadata.create_all(engine)
 
     # 启动定时任务

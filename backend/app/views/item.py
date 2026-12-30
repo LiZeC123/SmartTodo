@@ -107,12 +107,6 @@ def get_tomato_item(owner: str):
     return item_manager.get_tomato_item(owner)
 
 
-@item_bp.post("/api/item/getDeadlineItem")
-@authority_check()
-def get_deadline_item(owner: str):
-    return item_manager.get_deadline_item(owner)
-
-
 def get_required_value_from_request(f: dict, names: Sequence[str]) -> tuple:
     rst = []
     for name in names:

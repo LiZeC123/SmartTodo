@@ -12,8 +12,7 @@ const Assistant = () => import('@/view/AssistantPage.vue')
 const RhythmClockPage = () => import('@/view/RhythmClockPage.vue')
 const ExercisePage = () => import('@/view/ExercisePage.vue')
 const WeightPlanPage = () => import('@/view/WeightPlanPage.vue')
-const TodaySummaryPage = () => import('@/view/TodaySummaryPage.vue')
-const LongSummaryPage = () => import('@/view/LongSummaryPage.vue')
+const AnalyticsPage = () => import('@/view/AnalyticsPage.vue')
 const SettingsPage = () => import('@/view/SettingsPage.vue')
 
 const router = createRouter({
@@ -26,10 +25,13 @@ const router = createRouter({
     { path: '/note/:id', component: Note, meta: { section: 'todo' } },
     { path: '/log/', component: Message, meta: { section: 'summary' } },
     { path: '/tomato', component: TomatoPage, meta: { section: 'tomato' } },
-    { path: '/assistant', component: Assistant, meta: { section: 'assistant' } },
+    {
+      path: '/assistant',
+      component: Assistant,
+      meta: { section: 'assistant', fullViewport: true }
+    },
     { path: '/checkin', component: Checkin, meta: { section: 'checkin' } },
-    { path: '/summary/today', component: TodaySummaryPage, meta: { section: 'summary' } },
-    { path: '/summary/longterm', component: LongSummaryPage, meta: { section: 'summary' } },
+    { path: '/analytics', component: AnalyticsPage, meta: { section: 'analytics' } },
     { path: '/weight/plan', component: WeightPlanPage, meta: { section: 'weight' } },
     { path: '/weight/record', component: WeightRecordPage, meta: { section: 'weight' } },
     { path: '/rhythm', component: RhythmClockPage, meta: { section: 'rhythm' } },

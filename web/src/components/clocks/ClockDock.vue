@@ -340,11 +340,24 @@ async function confirmAction(): Promise<void> {
   gap: 8px;
 }
 
+@media (max-width: 1120px) {
+  .clock-dock {
+    top: calc(var(--app-header-height) + 8px);
+    right: auto;
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
 @media (max-width: 520px) {
   .clock-dock {
+    top: calc(var(--app-header-height) + 8px);
     right: 10px;
-    bottom: 10px;
-    width: calc(100vw - 20px);
+    bottom: auto;
+    left: 10px;
+    width: auto;
+    transform: none;
     padding: 10px 12px 11px;
     border-radius: 14px;
   }
@@ -370,4 +383,5 @@ async function confirmAction(): Promise<void> {
     margin-top: 8px;
   }
 }
+
 </style>

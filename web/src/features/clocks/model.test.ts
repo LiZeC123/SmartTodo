@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatElapsedDuration, transitionSound } from './model'
+import { formatElapsedDuration, getClockPageMode, transitionSound } from './model'
 import type { CountdownClock, ExerciseClock } from './types'
 
 function clock(overrides: Partial<CountdownClock> = {}): CountdownClock {
@@ -67,5 +67,33 @@ describe('exercise count-up clock', () => {
     expect(transitionSound(null, exercise, 5000)).toBeNull()
     expect(transitionSound(exercise, null, 5000)).toBeNull()
     expect(transitionSound(exercise, exercise, 5000)).toBeNull()
+  })
+})
+
+describe('clock page mode', () => {
+  it('never treats an unconfirmed snapshot as idle', () => {
+    expect(getClockPageMode('tomato', null, false)).toBe('loading')
+  })
+
+  it('distinguishes own and occupied clocks for every page kind', () => {
+    const tomatoes = clock()
+    const rhythm = clock({ id: 2, kind: 'rhythm' })
+    const exercise = {
+      id: 3,
+      kind: 'exercise' as const,
+      mode: 'countup' as const,
+      title: '跑步',
+      exerciseRecordId: 8,
+      startedAtMs: 1000,
+      elapsedMs: 0,
+      revision: 1
+    }
+    expect(getClockPageMode('tomato', tomatoes, true)).toBe('own')
+    expect(getClockPageMode('rhythm', tomatoes, true)).toBe('occupied')
+    expect(getClockPageMode('exercise', tomatoes, true)).toBe('occupied')
+    expect(getClockPageMode('tomato', rhythm, true)).toBe('occupied')
+    expect(getClockPageMode('rhythm', rhythm, true)).toBe('own')
+    expect(getClockPageMode('exercise', exercise, true)).toBe('own')
+    expect(getClockPageMode('tomato', null, true)).toBe('idle')
   })
 })

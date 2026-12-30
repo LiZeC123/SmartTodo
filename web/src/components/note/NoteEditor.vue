@@ -5,6 +5,7 @@ import { doAction, note, tab } from '@/components/editor/editor'
 const props = defineProps<{
   modelValue: string
   saving?: boolean
+  readonly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -19,18 +20,20 @@ function syncFromDom(): void {
 }
 
 function runFormat(command: string): void {
+  if (props.readonly) return
   doAction(command)
   syncFromDom()
 }
 
 function insertLine(): void {
-  if (!editor.value) return
+  if (!editor.value || props.readonly) return
   editor.value.focus()
   document.execCommand('insertHorizontalRule')
   syncFromDom()
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (props.readonly) return
   const ctrl = event.ctrlKey || event.metaKey
   if (ctrl && event.key.toLowerCase() === 's') {
     event.preventDefault()
@@ -73,37 +76,38 @@ onMounted(() => {
 <template>
   <section class="note-editor">
     <div class="note-toolbar" aria-label="便签编辑工具栏">
-      <div class="note-toolbar__formats">
-        <button type="button" title="加粗 (Ctrl/⌘ + B)" @mousedown.prevent="runFormat('bold')">
+      <div class="note-toolbar__formats" :aria-disabled="readonly ? 'true' : undefined">
+        <button type="button" title="加粗 (Ctrl/⌘ + B)" :disabled="readonly" @mousedown.prevent="runFormat('bold')">
           <strong>B</strong>
         </button>
-        <button type="button" title="斜体 (Ctrl/⌘ + I)" @mousedown.prevent="runFormat('italic')">
+        <button type="button" title="斜体 (Ctrl/⌘ + I)" :disabled="readonly" @mousedown.prevent="runFormat('italic')">
           <em>I</em>
         </button>
-        <button type="button" title="下划线 (Ctrl/⌘ + U)" @mousedown.prevent="runFormat('underline')">
+        <button type="button" title="下划线 (Ctrl/⌘ + U)" :disabled="readonly" @mousedown.prevent="runFormat('underline')">
           <span class="underline">U</span>
         </button>
-        <button type="button" title="一级标题 (Ctrl/⌘ + 1)" @mousedown.prevent="runFormat('h1')">
+        <button type="button" title="一级标题 (Ctrl/⌘ + 1)" :disabled="readonly" @mousedown.prevent="runFormat('h1')">
           H1
         </button>
-        <button type="button" title="二级标题 (Ctrl/⌘ + 2)" @mousedown.prevent="runFormat('h2')">
+        <button type="button" title="二级标题 (Ctrl/⌘ + 2)" :disabled="readonly" @mousedown.prevent="runFormat('h2')">
           H2
         </button>
-        <button type="button" title="插入分割线 (Ctrl/⌘ + H)" @mousedown.prevent="insertLine">
+        <button type="button" title="插入分割线 (Ctrl/⌘ + H)" :disabled="readonly" @mousedown.prevent="insertLine">
           —
         </button>
       </div>
-      <button class="note-toolbar__save" type="button" :disabled="saving" @click="$emit('save')">
+      <button class="note-toolbar__save" type="button" :disabled="saving || readonly" @click="$emit('save')">
         {{ saving ? '正在保存…' : '保存文档' }}
       </button>
     </div>
     <div
       ref="editor"
       class="note-editor__content"
-      contenteditable="true"
+      :contenteditable="readonly ? 'false' : 'true'"
       role="textbox"
       aria-multiline="true"
       aria-label="便签正文"
+      :aria-readonly="readonly ? 'true' : 'false'"
       data-placeholder="在这里记录想法、计划或资料……"
       spellcheck="false"
       @input="syncFromDom"
@@ -120,7 +124,7 @@ onMounted(() => {
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--color-note-surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -130,7 +134,7 @@ onMounted(() => {
   justify-content: space-between;
   padding: 10px 12px;
   border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface-subtle);
+  background: var(--color-note-toolbar);
   gap: 12px;
 }
 
@@ -154,7 +158,7 @@ onMounted(() => {
 
 .note-toolbar button:hover:not(:disabled) {
   color: var(--color-text);
-  background: white;
+  background: rgba(255, 255, 255, 0.72);
 }
 
 .note-toolbar button:disabled {
@@ -178,6 +182,10 @@ onMounted(() => {
   outline: none;
   font-size: 16px;
   line-height: 1.85;
+}
+
+.note-editor__content[contenteditable='false'] {
+  cursor: default;
 }
 
 .note-editor__content:empty::before {
@@ -226,7 +234,7 @@ onMounted(() => {
   padding: 10px 16px;
   color: var(--color-text-soft);
   border-top: 1px solid var(--color-border);
-  background: var(--color-surface-subtle);
+  background: var(--color-note-toolbar);
   font-size: 11px;
 }
 

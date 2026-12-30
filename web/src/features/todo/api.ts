@@ -54,14 +54,28 @@ export async function increaseTaskEstimate(id: number): Promise<boolean> {
   return (await axios.post<boolean>('/item/incExpTime', { id })).data
 }
 
-export async function fetchNoteContent(id: number): Promise<string> {
-  return (await axios.post<string>('/note/content', { id })).data
+export interface NoteDocument {
+  content: string
+  version: number
+}
+
+export async function fetchNoteDocument(id: number): Promise<NoteDocument> {
+  return (await axios.post<NoteDocument>('/note/content', { id })).data
 }
 
 export async function fetchTaskTitle(id: number): Promise<string> {
   return (await axios.post<string>('/item/getTitle', { id })).data
 }
 
-export async function saveNoteContent(id: number, content: string): Promise<void> {
-  await axios.post('/note/update', { id, content })
+export async function saveNoteContent(
+  id: number,
+  content: string,
+  baseVersion: number
+): Promise<number> {
+  const response = await axios.post<{ success: boolean; version: number }>('/note/update', {
+    id,
+    content,
+    baseVersion
+  })
+  return response.data.version
 }

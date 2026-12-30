@@ -1,6 +1,6 @@
 from flask import Blueprint, Response, jsonify, make_response, request
 
-from app import exercise_manager
+from app import clock_service, exercise_manager
 from app.models.exercise import ExerciseStatus
 from app.services.exercise_manager import DEFAULT_RECORD_PAGE_SIZE
 from app.views.authority import authority_check
@@ -13,7 +13,24 @@ def _failure(message: str, status: int = 400) -> Response:
 
 
 def _mutation_success(owner: str) -> dict:
-    return {"success": True, "state": exercise_manager.get_state(owner)}
+    return {
+        "success": True,
+        "state": exercise_manager.get_state(owner),
+        "snapshot": clock_service.snapshot(owner),
+    }
+
+
+def _clock_conflict(message: str, owner: str) -> Response:
+    return make_response(
+        jsonify(
+            {
+                "success": False,
+                "message": message,
+                "snapshot": clock_service.snapshot(owner),
+            }
+        ),
+        409,
+    )
 
 
 @exercise_bp.get("/api/exercise/state")
@@ -46,7 +63,7 @@ def start_exercise(owner: str):
 
     active = exercise_manager.get_active(owner)
     if active is not None:
-        return _failure(f"启动失败: 已有进行中的运动[{active.activity}]", 409)
+        return _clock_conflict(f"启动失败: 已有进行中的运动[{active.activity}]", owner)
 
     activity = data.get("activity")
     if not isinstance(activity, str):
@@ -56,7 +73,10 @@ def start_exercise(owner: str):
     if record is None:
         active = exercise_manager.get_active(owner)
         if active is not None:
-            return _failure(f"启动失败: 已有进行中的运动[{active.activity}]", 409)
+            return _clock_conflict(f"启动失败: 已有进行中的运动[{active.activity}]", owner)
+        active_clock = clock_service.snapshot(owner)["active"]
+        if active_clock is not None:
+            return _clock_conflict(message or "启动失败: 当前存在其他活动时钟", owner)
         return _failure(message or "启动失败")
     return _mutation_success(owner)
 
@@ -68,9 +88,9 @@ def finish_exercise(owner: str, record_id: int):
     if record is None:
         return _failure("未找到对应的运动记录", 404)
     if record.status != ExerciseStatus.Active:
-        return _failure("该运动记录已经结束", 409)
+        return _clock_conflict("该运动记录已经结束", owner)
 
     finished, message = exercise_manager.finish_exercise(owner, record_id=record_id)
     if finished is None:
-        return _failure(message or "该运动记录已经结束", 409)
+        return _clock_conflict(message or "该运动记录已经结束", owner)
     return _mutation_success(owner)

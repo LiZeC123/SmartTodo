@@ -5,6 +5,7 @@ import router from './router'
 import axios from 'axios'
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/clocks.css'
 
 // axios相关配置
 axios.defaults.baseURL = '/api'

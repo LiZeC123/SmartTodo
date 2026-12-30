@@ -23,6 +23,8 @@
   --color-danger-soft: #fae8e8;
   --color-success: #397350;
   --color-success-soft: #e6f2e9;
+  --color-note-surface: #f6f8f9;
+  --color-note-toolbar: #edf2f4;
   --task-tone-normal: #2b716b;
   --task-tone-repeat: #397651;
   --task-tone-urgent-1: #b54c4c;
@@ -45,4 +47,11 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+  --app-header-height: 62px;
+}
+
+@media (max-width: 960px) {
+  :root {
+    --app-header-height: 54px;
+  }
 }

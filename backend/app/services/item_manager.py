@@ -6,7 +6,12 @@ from itertools import groupby
 import sqlalchemy as sal
 from sqlalchemy.orm import Session, scoped_session
 
-from app.models.exception import NotUniqueItemException, UnauthorizedException, UnmatchedException
+from app.models.exception import (
+    NoteVersionConflictException,
+    NotUniqueItemException,
+    UnauthorizedException,
+    UnmatchedException,
+)
 from app.models.item import Item, ItemType, TomatoType
 from app.models.note import Note
 from app.services.event_log_manager import EventManager
@@ -347,16 +352,30 @@ class ItemManager:
             raise UnmatchedException(f"Note Not Found: {nid}")
         return note
 
-    def get_note(self, nid: int, owner: str) -> str:
+    def get_note(self, nid: int, owner: str) -> dict:
         self.select_with_authority(nid, owner)
         note = self.must_get_note(nid)
-        return note.content
+        return {"content": note.content, "version": note.version}
 
-    def update_note(self, nid: int, owner: str, content: str):
+    def update_note(self, nid: int, owner: str, content: str, base_version: int) -> int:
         self.select_with_authority(nid, owner)
-        note = self.must_get_note(nid)
-        note.content = content
-        self.db.flush()
+        # A version mismatch means this tab loaded the note before another
+        # device saved a newer edit.  Keep the newer content untouched.
+        self.must_get_note(nid)
+        result = self.db.execute(
+            sal.update(Note)
+            .where(
+                Note.id == nid,
+                Note.owner == owner,
+                Note.version == base_version,
+            )
+            .values(content=content, version=Note.version + 1)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount != 1:
+            self.db.expire_all()
+            raise NoteVersionConflictException("便签已被其他页面或设备更新")
+        return base_version + 1
 
     def remove_by_id(self, xid: int, owner: str) -> bool:
         item = self.select_with_authority(xid, owner)

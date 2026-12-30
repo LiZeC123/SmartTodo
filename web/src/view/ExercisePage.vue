@@ -1,5 +1,5 @@
 <template>
-  <main class="exercise-page">
+  <main class="exercise-page clock-page" data-clock-kind="exercise">
     <header class="page-heading">
       <p class="eyebrow">运动记录</p>
       <h1>把每一次运动记下来</h1>
@@ -26,26 +26,39 @@
       <div class="overview-grid">
         <section
           class="panel status-panel"
-          :class="{ 'is-active': active }"
+          :class="{ 'is-active': ownClock }"
           aria-labelledby="status-title"
         >
-          <template v-if="active">
+          <template v-if="ownClock">
             <div class="status-row">
               <span class="status-dot" aria-hidden="true"></span>
               <span class="status-label">正在进行</span>
             </div>
-            <h2 id="status-title">{{ active.activity }}</h2>
-            <p class="started-at">开始于 {{ formatDateTime(active.startTime) }}</p>
+            <h2 id="status-title">{{ ownClock.title }}</h2>
+            <p class="started-at">开始于 {{ formatClockStart(ownClock.startedAtMs) }}</p>
 
             <div class="elapsed-block">
               <span>已进行</span>
-              <strong>{{ formattedElapsed }}</strong>
+              <strong>{{ clockRuntime.formattedElapsed.value }}</strong>
             </div>
 
-            <button type="button" class="finish-button" :disabled="finishing" @click="finishActive">
+            <button
+              type="button"
+              class="finish-button"
+              :disabled="finishing || clockRuntime.action.value !== null"
+              @click="finishActive"
+            >
               {{ finishing ? '正在结束…' : '结束运动' }}
             </button>
           </template>
+
+          <div v-else-if="blockedByOtherClock" class="clock-blocked-note" role="status">
+            当前有其他活动时钟正在运行，请先结束后再开始运动。
+          </div>
+
+          <div v-else-if="!clockReady" class="clock-checking" aria-live="polite">
+            正在确认时钟状态…
+          </div>
 
           <template v-else>
             <div class="status-row">
@@ -65,7 +78,7 @@
                   maxlength="80"
                   autocomplete="off"
                   placeholder="例如：跑步、游泳、力量训练"
-                  :disabled="starting"
+                  :disabled="starting || !clockIdle"
                 />
                 <button type="submit" class="start-button" :disabled="!canStartTyped || starting">
                   {{ starting ? '正在开始…' : '开始运动' }}
@@ -88,8 +101,8 @@
               :key="name"
               type="button"
               class="recent-button"
-              :disabled="busy || !!active"
-              :title="active ? '请先结束当前运动' : `开始${name}运动`"
+              :disabled="busy || !clockIdle"
+              :title="clockIdle ? `开始${name}运动` : '请先结束当前活动时钟'"
               :aria-label="`开始${name}运动`"
               @click="startRecentActivity(name)"
             >
@@ -103,8 +116,10 @@
 
           <p class="recent-note">
             {{
-              active
+              ownClock
                 ? '结束当前运动后，可以点击最近类型再次开始。'
+                : blockedByOtherClock
+                  ? '当前有其他活动时钟正在运行，结束后才能开始运动。'
                 : '类型来自你的运动记录，也会同步助理记录的类型。'
             }}
           </p>
@@ -176,18 +191,17 @@
 <script setup lang="ts">
 import axios from 'axios'
 import dayjs from 'dayjs'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import type {
-  ExerciseMutationResponse,
   ExerciseRecord,
   ExerciseRecordsPage,
   ExerciseState
 } from '@/components/exercise/types'
 import { useClockRuntime } from '@/features/clocks/runtime'
+import { getClockPageMode } from '@/features/clocks/model'
 
 const PAGE_SIZE = 20
-const POLL_INTERVAL = 30_000
 const clockRuntime = useClockRuntime()
 
 const loading = ref(true)
@@ -205,29 +219,32 @@ const state = ref<ExerciseState | null>(null)
 const records = ref<ExerciseRecord[]>([])
 const totalCount = ref(0)
 
-const stateReceivedAt = ref(0)
-const tickNow = ref(0)
-
-let tickTimer: number | undefined
-let pollTimer: number | undefined
 let stateVersion = 0
 let recordsVersion = 0
 
-const active = computed(() => state.value?.active ?? null)
+const ownClock = computed(() => {
+  const current = clockRuntime.active.value
+  return current?.kind === 'exercise' ? current : null
+})
+const clockMode = computed(() =>
+  getClockPageMode('exercise', clockRuntime.active.value, clockRuntime.configured.value)
+)
+const clockReady = computed(() => clockMode.value !== 'loading')
+const blockedByOtherClock = computed(() => clockMode.value === 'occupied')
+const clockIdle = computed(() => clockMode.value === 'idle')
 const recentActivities = computed(() => state.value?.recentActivities ?? [])
-const busy = computed(() => starting.value || finishing.value)
-const errorMessage = computed(() => actionError.value || syncError.value)
-const canStartTyped = computed(() => activityDraft.value.trim().length > 0 && !active.value)
+const busy = computed(
+  () =>
+    starting.value || finishing.value || clockRuntime.action.value !== null
+)
+const errorMessage = computed(
+  () => actionError.value || syncError.value || clockRuntime.error.value
+)
+const canStartTyped = computed(
+  () => activityDraft.value.trim().length > 0 && clockIdle.value && !starting.value
+)
 const hasMore = computed(() => records.value.length < totalCount.value)
 const remainingCount = computed(() => Math.max(0, totalCount.value - records.value.length))
-
-const formattedElapsed = computed(() => {
-  const record = active.value
-  if (!record) return '00:00:00'
-  const elapsed =
-    (record.elapsedSeconds ?? 0) + Math.max(0, (tickNow.value - stateReceivedAt.value) / 1000)
-  return formatClock(elapsed)
-})
 
 function getErrorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
@@ -239,8 +256,6 @@ function getErrorMessage(err: unknown): string {
 
 function applyState(next: ExerciseState) {
   state.value = next
-  stateReceivedAt.value = performance.now()
-  tickNow.value = stateReceivedAt.value
 }
 
 async function fetchState(): Promise<boolean> {
@@ -248,16 +263,8 @@ async function fetchState(): Promise<boolean> {
   try {
     const response = await axios.get<ExerciseState>('/exercise/state')
     if (version !== stateVersion) return false
-
-    const previousActiveId = active.value?.id ?? null
-    const hadState = state.value !== null
     applyState(response.data)
     syncError.value = ''
-
-    const nextActiveId = response.data.active?.id ?? null
-    if (hadState && previousActiveId !== null && previousActiveId !== nextActiveId) {
-      await loadRecords(true)
-    }
     return true
   } catch (err) {
     if (version === stateVersion) {
@@ -314,29 +321,21 @@ async function loadMoreHistory(): Promise<void> {
 
 async function startActivity(name: string, clearDraft: boolean): Promise<void> {
   const activity = name.trim()
-  if (!activity || active.value || starting.value || finishing.value) return
+  if (!activity || !clockIdle.value || busy.value) return
 
   starting.value = true
   actionError.value = ''
-  const version = ++stateVersion
   try {
-    const response = await axios.post<ExerciseMutationResponse>('/exercise/start', { activity })
-    if (version !== stateVersion) return
-    if (!response.data.success || !response.data.state) {
-      actionError.value = response.data.message ?? '启动失败，请稍后重试'
+    const result = await clockRuntime.startExercise(activity)
+    if (!result.success) {
+      actionError.value = result.message || '启动失败，请稍后重试'
       return
     }
-
-    syncError.value = ''
-    applyState(response.data.state)
-    void clockRuntime.sync(false)
+    clockRuntime.clearError()
     if (clearDraft) activityDraft.value = ''
-  } catch (err) {
-    if (version !== stateVersion) return
-    actionError.value = getErrorMessage(err)
-    starting.value = false
     await fetchState()
-    return
+  } catch (err) {
+    actionError.value = getErrorMessage(err)
   } finally {
     starting.value = false
   }
@@ -351,63 +350,25 @@ function startRecentActivity(name: string): Promise<void> {
 }
 
 async function finishActive(): Promise<void> {
-  const record = active.value
-  if (!record || finishing.value) return
-  if (!window.confirm(`确定结束“${record.activity}”吗？本次运动将记录为已完成。`)) return
+  const clock = ownClock.value
+  if (!clock || finishing.value || clockRuntime.action.value !== null) return
+  if (!window.confirm(`确定结束“${clock.title}”吗？本次运动将记录为已完成。`)) return
 
   finishing.value = true
   actionError.value = ''
-  const version = ++stateVersion
   try {
-    const response = await axios.post<ExerciseMutationResponse>(
-      `/exercise/records/${record.id}/finish`
-    )
-    if (version !== stateVersion) return
-    if (!response.data.success || !response.data.state) {
-      actionError.value = response.data.message ?? '结束失败，请稍后重试'
+    const result = await clockRuntime.finishExercise()
+    if (!result.success) {
+      actionError.value = result.message || '结束失败，请稍后重试'
       return
     }
-
-    syncError.value = ''
-    applyState(response.data.state)
-    void clockRuntime.sync(false)
-    await loadRecords(true)
+    clockRuntime.clearError()
+    await Promise.all([fetchState(), loadRecords(true)])
   } catch (err) {
-    if (version !== stateVersion) return
     actionError.value = getErrorMessage(err)
-    finishing.value = false
-    await fetchState()
-    return
   } finally {
     finishing.value = false
   }
-}
-
-function tick() {
-  tickNow.value = performance.now()
-}
-
-function pollState() {
-  if (document.visibilityState !== 'visible' || loading.value || busy.value) return
-  void fetchState()
-}
-
-function refreshFromFocus() {
-  if (document.visibilityState === 'visible' && !loading.value && !busy.value) {
-    void fetchState()
-  }
-}
-
-function onVisibilityChange() {
-  refreshFromFocus()
-}
-
-function formatClock(totalSeconds: number): string {
-  const safeSeconds = Math.max(0, Math.floor(totalSeconds))
-  const hours = Math.floor(safeSeconds / 3600)
-  const minutes = Math.floor((safeSeconds % 3600) / 60)
-  const seconds = safeSeconds % 60
-  return [hours, minutes, seconds].map((value) => String(value).padStart(2, '0')).join(':')
 }
 
 function formatDuration(totalSeconds: number | null): string {
@@ -420,8 +381,8 @@ function formatDuration(totalSeconds: number | null): string {
   return `${rest} 秒`
 }
 
-function formatDateTime(value: string): string {
-  return dayjs(value).format('M月D日 HH:mm')
+function formatClockStart(timestamp: number): string {
+  return dayjs(timestamp).format('M月D日 HH:mm')
 }
 
 function formatRecordDate(value: string): string {
@@ -446,41 +407,29 @@ function activityInitial(value: string): string {
   return Array.from(value.trim())[0] ?? '运'
 }
 
+watch(
+  () => ownClock.value?.exerciseRecordId ?? null,
+  (currentId, previousId) => {
+    if (previousId !== null && currentId === null) {
+      void fetchState()
+      void loadRecords(true)
+    }
+  }
+)
+
 onMounted(() => {
   document.title = '运动记录'
-  tickTimer = window.setInterval(tick, 500)
-  pollTimer = window.setInterval(pollState, POLL_INTERVAL)
-  window.addEventListener('focus', refreshFromFocus)
-  document.addEventListener('visibilitychange', onVisibilityChange)
+  void clockRuntime.sync(false)
   void loadInitial()
-})
-
-onUnmounted(() => {
-  if (tickTimer !== undefined) clearInterval(tickTimer)
-  if (pollTimer !== undefined) clearInterval(pollTimer)
-  window.removeEventListener('focus', refreshFromFocus)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
 
 <style scoped>
 .exercise-page {
   box-sizing: border-box;
-  width: min(1060px, calc(100% - 32px));
+  width: min(1080px, calc(100% - 32px));
   margin: 24px auto 48px;
   padding: 34px;
-  color: #223347;
-  background:
-    radial-gradient(circle at 8% 0%, rgba(119, 157, 174, 0.2), transparent 34%),
-    linear-gradient(
-      150deg,
-      rgba(229, 233, 238, 0.96),
-      rgba(245, 247, 249, 0.95) 48%,
-      rgba(218, 225, 233, 0.94)
-    );
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: 30px;
-  box-shadow: 0 18px 50px rgba(40, 54, 72, 0.12);
 }
 
 .page-heading {
@@ -510,9 +459,9 @@ onUnmounted(() => {
 }
 
 .panel {
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.86);
-  border-radius: 22px;
+  background: var(--clock-card-bg);
+  border: 1px solid var(--clock-panel-border);
+  border-radius: var(--radius-lg);
   box-shadow: 0 8px 26px rgba(45, 61, 81, 0.07);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -547,8 +496,21 @@ onUnmounted(() => {
 }
 
 .status-panel.is-active {
-  background: linear-gradient(145deg, rgba(244, 251, 248, 0.96), rgba(229, 241, 236, 0.93));
-  border-color: rgba(82, 134, 118, 0.28);
+  background: var(--clock-hero-bg);
+  border-color: var(--clock-panel-border);
+}
+
+.status-panel > .clock-blocked-note {
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.status-panel > .clock-checking {
+  margin-top: 18px;
 }
 
 .status-row {
