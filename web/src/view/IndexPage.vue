@@ -41,7 +41,12 @@ const groups: { title: string; items: NavItem[] }[] = [
   }
 ]
 
-const recentNotes = ref<NavItem[]>([])
+const recentNotes = ref<NavItem[]>([
+  {title: "加载中...", to: "/"},
+  {title: "加载中...", to: "/"},
+  {title: "加载中...", to: "/"},
+  {title: "加载中...", to: "/"}
+])
 
 onMounted(async () => {
   document.title = '全部功能'
