@@ -22,10 +22,12 @@ const isLeader = ref(false)
 let anchorServerMs = Date.now()
 let anchorPerformanceMs = 0
 let boundaryAttemptKey = ''
+let boundaryRetryAt = 0
 let initialized = false
 let coordinator: ClockTabCoordinator | null = null
-let pendingSound: { kind: 'focus-end' | 'short'; at: number } | null = null
 let runtimeEnabled = false
+
+const BOUNDARY_RETRY_MS = 5000
 
 const active = computed(() => snapshot.value.active)
 const remainingMs = computed(() => {
@@ -67,7 +69,7 @@ function updateDisplayNow(): void {
 function applySnapshot(next: ClockSnapshot, allowSound: boolean): void {
   const previous = snapshot.value.active
   const wasInitial = !configured.value
-  const now = computeServerNow()
+  const now = next.serverNowMs
   const sound =
     allowSound && !wasInitial ? transitionSound(previous, next.active, now) : null
 
@@ -77,12 +79,7 @@ function applySnapshot(next: ClockSnapshot, allowSound: boolean): void {
   snapshot.value = next
   configured.value = true
 
-  if (!sound) return
-  if (isLeader.value) {
-    playClockSound(sound)
-  } else {
-    pendingSound = { kind: sound, at: performance.now() }
-  }
+  if (sound && isLeader.value) playClockSound(sound)
 }
 
 export async function syncClock(allowSound = false): Promise<void> {
@@ -111,8 +108,9 @@ function tick(): void {
     !syncing.value
   ) {
     const key = `${clock.id}:${clock.phaseId}`
-    if (boundaryAttemptKey === key) return
+    if (boundaryAttemptKey === key && performance.now() < boundaryRetryAt) return
     boundaryAttemptKey = key
+    boundaryRetryAt = performance.now() + BOUNDARY_RETRY_MS
     void syncClock(true)
   }
 }
@@ -129,6 +127,12 @@ function handleVisibility(): void {
   if (runtimeEnabled && document.visibilityState === 'visible') void syncClock(true)
 }
 
+function unlockClockAudio(): void {
+  prepareClockAudio()
+  window.removeEventListener('pointerdown', unlockClockAudio)
+  window.removeEventListener('keydown', unlockClockAudio)
+}
+
 export function initializeClockRuntime(): void {
   if (initialized || typeof window === 'undefined') return
   initialized = true
@@ -136,16 +140,15 @@ export function initializeClockRuntime(): void {
     () => void syncClock(true),
     (value) => {
       isLeader.value = value
-      if (value && pendingSound && performance.now() - pendingSound.at < 5000) {
-        playClockSound(pendingSound.kind)
-        pendingSound = null
-      }
+      if (value) void syncClock(true)
     }
   )
   coordinator.start()
   window.setInterval(tick, 250)
   window.addEventListener('focus', handleFocus)
   window.addEventListener('online', handleOnline)
+  window.addEventListener('pointerdown', unlockClockAudio, { passive: true })
+  window.addEventListener('keydown', unlockClockAudio)
   document.addEventListener('visibilitychange', handleVisibility)
 }
 
@@ -154,13 +157,12 @@ export function resetClockState(): void {
   displayNowMs.value = Date.now()
   configured.value = false
   error.value = ''
-  pendingSound = null
   boundaryAttemptKey = ''
+  boundaryRetryAt = 0
 }
 
 export function setClockRuntimeEnabled(enabled: boolean): void {
   runtimeEnabled = enabled
-  if (!enabled) pendingSound = null
 }
 
 async function runCommand(

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { formatElapsedDuration, getClockPageMode, transitionSound } from './model'
+import {
+  SOUND_MAX_LATENESS_MS,
+  formatElapsedDuration,
+  getClockPageMode,
+  transitionSound
+} from './model'
 import type { CountdownClock, ExerciseClock } from './types'
 
 function clock(overrides: Partial<CountdownClock> = {}): CountdownClock {
@@ -27,6 +32,12 @@ function clock(overrides: Partial<CountdownClock> = {}): CountdownClock {
 describe('transitionSound', () => {
   it('does not announce before the planned boundary', () => {
     expect(transitionSound(clock(), clock({ phaseId: 11, phase: 'rest' }), 1999)).toBeNull()
+  })
+
+  it('announces a boundary within two minutes but drops a stale one', () => {
+    const rest = clock({ phaseId: 11, phase: 'rest' })
+    expect(transitionSound(clock(), rest, 2000 + SOUND_MAX_LATENESS_MS)).toBe('focus-end')
+    expect(transitionSound(clock(), rest, 2000 + SOUND_MAX_LATENESS_MS + 1)).toBeNull()
   })
 
   it('announces focus to rest and rest to the next focus', () => {

@@ -32,6 +32,7 @@ MAX_EVENTS = 20_000
 MAX_SHAPE_POINTS_PER_SEGMENT = 600
 ACTIVITY_FALLBACK = "轨迹运动"
 RUN_PACE_THRESHOLD_SEC_PER_KM = 300.0
+BRISK_WALK_PACE_THRESHOLD_SEC_PER_KM = 600.0
 
 
 class PhoneDockValidationError(ValueError):
@@ -315,7 +316,11 @@ def classify_activity(track: ValidatedTrack) -> str:
         pace = track.active_duration_ms / track.distance_m
     if pace is None:
         return ACTIVITY_FALLBACK
-    return "跑步" if pace <= RUN_PACE_THRESHOLD_SEC_PER_KM else "走路"
+    if pace <= RUN_PACE_THRESHOLD_SEC_PER_KM:
+        return "跑步"
+    if pace <= BRISK_WALK_PACE_THRESHOLD_SEC_PER_KM:
+        return "快走"
+    return "走路"
 
 
 def format_distance_workload(distance_m: float) -> str:

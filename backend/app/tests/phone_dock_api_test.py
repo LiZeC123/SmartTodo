@@ -420,13 +420,19 @@ def test_upload_protocol_validation_and_authentication(phone_dock_client: FlaskC
 def test_activity_classification_boundary_and_workload_format():
     run = validate_track_document(make_track(active_duration_ms=600_000, distance_m=2000.0, average_pace=300.0))
     assert classify_activity(run) == "跑步"
-    walk = validate_track_document(make_track(average_pace=300.01))
+    brisk_walk = validate_track_document(make_track(average_pace=300.01))
+    assert classify_activity(brisk_walk) == "快走"
+    brisk_walk = validate_track_document(make_track(average_pace=600.0))
+    assert classify_activity(brisk_walk) == "快走"
+    walk = validate_track_document(make_track(average_pace=600.01))
     assert classify_activity(walk) == "走路"
     unknown = validate_track_document(make_track(distance_m=0.0, average_pace=None))
     assert classify_activity(unknown) == "轨迹运动"
 
     computed = validate_track_document(make_track(distance_m=850.0, average_pace=None))
     assert classify_activity(computed) == "走路"
+    computed_brisk_walk = validate_track_document(make_track(distance_m=1000.0, average_pace=None))
+    assert classify_activity(computed_brisk_walk) == "快走"
     assert format_distance_workload(850.0) == "0.85km"
 
 

@@ -3,6 +3,9 @@ import { isCountdownClock, type ActiveClock, type ClockKind } from './types'
 export type ClockSound = 'focus-end' | 'short'
 export type ClockPageMode = 'loading' | 'idle' | 'own' | 'occupied'
 
+/** A boundary sound is stale after this delay and must not be replayed. */
+export const SOUND_MAX_LATENESS_MS = 2 * 60 * 1000
+
 export function getClockPageMode(
   ownKind: ClockKind,
   active: ActiveClock | null,
@@ -28,6 +31,7 @@ export function transitionSound(
   nowMs: number
 ): ClockSound | null {
   if (!previous || !isCountdownClock(previous) || nowMs < previous.phaseEndsAtMs) return null
+  if (nowMs - previous.phaseEndsAtMs > SOUND_MAX_LATENESS_MS) return null
   if (next && next.id !== previous.id) return null
   if (!next) return 'short'
   if (!isCountdownClock(next)) return null
