@@ -462,11 +462,14 @@ class AssistantManager:
         data_after = self.history_manager.to_web_json_list(records)
         div = [{"type": "divider", "label": "以上对话已压缩至记忆"}]
 
-        data_before = self.history_manager.get_more_web_history(start_time, owner)
-        if data_before:
-            return data_before + div + data_after
-        else:
-            return data_after
+        # 减少初始加载的数据数量, 缩短页面加载耗时
+        return div + data_after
+
+        # data_before = self.history_manager.get_more_web_history(start_time, owner)
+        # if data_before:
+        #     return data_before + div + data_after
+        # else:
+        #     return data_after
 
     def get_more_web_history(self, end_time_str: str, owner: str) -> list[dict]:
         if end_time_str == "":
